@@ -8,9 +8,16 @@
 //// mandate is only chargeable inside `[starts_at, ends_at]`, which gives
 //// subscriptions a free trial (nothing can be pulled before `starts_at`) and a
 //// hard expiry (nothing can be pulled after `ends_at`, whatever the balance).
+//// It also forbids moving native tokens, so a merchant can only ever pull
+//// lovelace (the library's asset allow-list logic with nothing allowed).
 
 use aiken/interval.{Finite, IntervalBound}
+use cardano/address.{Credential}
+use cardano/assets.{AssetName}
 use cardano/transaction.{Transaction}
+use contracts_library/smart_wallet/withdrawal_scripts/asset_list_logic.{
+  only_allowed_assets_moved,
+}
 
 /// Whether the mandate window is usable: a non-negative start strictly before
 /// the end.
@@ -28,6 +35,23 @@ pub fn within_window(self: Transaction, starts_at: Int, ends_at: Int) -> Bool {
     lower_at_or_after(self.validity_range.lower_bound, starts_at),
     upper_at_or_before(self.validity_range.upper_bound, ends_at),
   }
+}
+
+/// The full spend rule: inside the window, and no native token leaves or
+/// enters the wallet.
+pub fn charge_allowed(
+  self: Transaction,
+  wallet: Credential,
+  wallet_token_name: AssetName,
+  starts_at: Int,
+  ends_at: Int,
+) -> Bool {
+  within_window(self, starts_at, ends_at) && only_allowed_assets_moved(
+    self,
+    wallet,
+    wallet_token_name,
+    [],
+  )
 }
 
 fn lower_at_or_after(bound: IntervalBound, time: Int) -> Bool {

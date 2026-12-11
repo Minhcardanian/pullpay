@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 
-import { walletSpendParts } from "@contracts-library/meshjs";
-import { type BuiltTx, MeshWallet, YaciProvider } from "@meshsdk/core";
+import { walletDepositParts, walletSpendParts } from "@contracts-library/meshjs";
+import { type BuiltTx, ForgeScript, MeshWallet, mint, resolveScriptHash, stringToHex, YaciProvider } from "@meshsdk/core";
 import { config as loadDotenv } from "dotenv";
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import {
+  allSpenders,
   chainTime,
   makeOffer,
   PullPay,
@@ -105,56 +106,91 @@ const lovelaceAt = async (provider: YaciProvider, address: string) =>
     // Still in the trial: no charge can be built.
     await expect(pullpay.charge(merchant.wallet, profile, found!)).rejects.toThrow(/trial/);
 
-    // After the trial (and clear of a period boundary): one charge goes through.
+    // Someone leaves a native token in the wallet (deposits are open).
+    const tokenName = stringToHex("GOLD");
+    await send(
+      await pullpay.builder.build(
+        [mint.native({ script: ForgeScript.withOneSignature(subscriber.address), assets: { [tokenName]: 100n } })],
+        { payer: subscriber.wallet },
+      ),
+      subscriber.address,
+    );
+    const gold = (await provider.fetchAddressUTxOs(subscriber.address))
+      .flatMap((u) => u.output.amount)
+      .find((a) => a.unit.endsWith(tokenName))!.unit;
+    const scripts = spenderScripts(subscription);
+    await send(
+      await pullpay.builder.build(
+        walletDepositParts({
+          script: subscriptionWalletScript(subscription),
+          walletUtxo: found!.walletUtxo!,
+          datum: walletDatum(scripts, { period: 0, accSpend: 0n }),
+          deposit: [{ unit: gold, quantity: "100" }],
+        }),
+        { payer: subscriber.wallet },
+      ),
+      subscriber.address,
+    );
+
+    // After the trial, in a fresh period with room to spare.
     await waitUntil(provider, subscription.startsAt + 1000);
     const now = await chainTime(provider);
-    if (now % offer.plan.intervalMs > offer.plan.intervalMs - 20_000) {
+    if (now % offer.plan.intervalMs > offer.plan.intervalMs - 40_000) {
       await waitUntil(provider, (Math.floor(now / offer.plan.intervalMs) + 1) * offer.plan.intervalMs + 1000);
     }
+    const funded = await pullpay.state(subscription);
+    const settingsUtxo = (await pullpay.merchantSettingsUtxo(profile))!;
+
+    // A hand-built pull of `lovelace` (+ `tokens` GOLD) to `to`, which the
+    // merchant signs; the scripts alone decide.
+    const rogue = async (to: string, lovelace: bigint, tokens: bigint) => {
+      const t = Math.floor((await chainTime(provider)) / 1000) * 1000;
+      const period = (Math.floor(t / offer.plan.intervalMs) + 1) * offer.plan.intervalMs;
+      const minus = (unit: string, q: bigint) => (a: { unit: string; quantity: string }) =>
+        a.unit === unit ? { ...a, quantity: (BigInt(a.quantity) - q).toString() } : a;
+      return pullpay.builder.build(
+        walletSpendParts({
+          script: subscriptionWalletScript(subscription),
+          walletUtxo: funded.walletUtxo!,
+          settingsUtxo,
+          datum: walletDatum(scripts, { period, accSpend: lovelace }),
+          payoutAddress: to,
+          payoutAmount: [
+            { unit: "lovelace", quantity: lovelace.toString() },
+            ...(tokens > 0n ? [{ unit: gold, quantity: tokens.toString() }] : []),
+          ],
+          changeAmount: funded.walletUtxo!.output.amount.map(minus("lovelace", lovelace)).map(minus(gold, tokens)),
+          signers: [profile.keyHash],
+          spenderScripts: allSpenders(scripts),
+          validFrom: t,
+          validUntil: Math.min(t + 30_000, period),
+        }),
+        { payer: merchant.wallet },
+      );
+    };
+    const hash = (x: { code: string }) => resolveScriptHash(x.code, "V3");
+
+    // Paying anyone but the merchant's payout address: the allow list refuses.
+    await expect(rogue(subscriber.address, 2n * ADA, 0n)).rejects.toThrow(hash(scripts.allowList));
+    // Pulling the token, even to the payout address: mandate_terms refuses.
+    await expect(rogue(profile.payoutAddress, 2n * ADA, 50n)).rejects.toThrow(hash(scripts.mandate));
+
+    // The legitimate charge goes through, token untouched.
     const merchantBefore = await lovelaceAt(provider, profile.payoutAddress);
-    await send(await pullpay.charge(merchant.wallet, profile, found!), merchant.address);
+    await send(await pullpay.charge(merchant.wallet, profile, funded), merchant.address);
     const charged = await pullpay.state(subscription);
     expect(charged.balance).toBe(15n * ADA);
     expect(charged.chargedInPeriod).toBe(5n * ADA);
     expect(await lovelaceAt(provider, profile.payoutAddress)).toBeGreaterThan(merchantBefore);
 
-    // A second pull in the same period: refused off-chain, and on-chain when
-    // the merchant lies about the state.
+    // A second pull in the same period: refused off-chain, and by the period
+    // limit when the merchant lies about the state.
     await expect(pullpay.charge(merchant.wallet, profile, charged)).rejects.toThrow(/already-charged/);
     await expect(
       pullpay.charge(merchant.wallet, profile, { ...charged, chargedPeriod: 0, chargedInPeriod: 0n }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(hash(scripts.periodLimit));
 
-    // Paying anywhere but the payout address is rejected by the allow list.
-    const scripts = spenderScripts(subscription);
-    const settingsUtxo = (await pullpay.merchantSettingsUtxo(profile))!;
-    const t = Math.floor((await chainTime(provider)) / 1000) * 1000;
-    const period = (Math.floor(t / offer.plan.intervalMs) + 1) * offer.plan.intervalMs;
-    await expect(
-      pullpay.builder.build(
-        walletSpendParts({
-          script: subscriptionWalletScript(subscription),
-          walletUtxo: charged.walletUtxo!,
-          settingsUtxo,
-          datum: walletDatum(scripts, {
-            period,
-            accSpend: period === charged.chargedPeriod ? 6n * ADA : ADA,
-          }),
-          payoutAddress: subscriber.address,
-          payoutAmount: [{ unit: "lovelace", quantity: ADA.toString() }],
-          changeAmount: charged.walletUtxo!.output.amount.map((a) =>
-            a.unit === "lovelace" ? { ...a, quantity: (BigInt(a.quantity) - ADA).toString() } : a,
-          ),
-          signers: [profile.keyHash],
-          spenderScripts: [scripts.periodLimit, scripts.allowList, scripts.mandate],
-          validFrom: t,
-          validUntil: Math.min(t + 60_000, period),
-        }),
-        { payer: merchant.wallet },
-      ),
-    ).rejects.toThrow();
-
-    // Subscriber tops up, then cancels and gets everything back.
+    // Subscriber tops up, then cancels and gets everything back, token included.
     await send(await pullpay.topUp(subscriber.wallet, charged, 10n * ADA), subscriber.address);
     const toppedUp = await pullpay.state(subscription);
     expect(toppedUp.balance).toBe(25n * ADA);
@@ -165,6 +201,11 @@ const lovelaceAt = async (provider: YaciProvider, address: string) =>
     expect(closed.walletUtxo).toBeNull();
     expect(closed.noticeUtxo).toBeNull();
     expect(await lovelaceAt(provider, subscriber.address)).toBeGreaterThan(before + 25n * ADA);
+    const goldBack = (await provider.fetchAddressUTxOs(subscriber.address))
+      .flatMap((u) => u.output.amount)
+      .filter((a) => a.unit === gold)
+      .reduce((n, a) => n + BigInt(a.quantity), 0n);
+    expect(goldBack).toBe(100n);
     expect(await pullpay.states({ merchantKeyHash: profile.keyHash })).toEqual([]);
   }, 900_000);
 });

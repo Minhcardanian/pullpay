@@ -27,7 +27,7 @@ merchant ──launch──▶ Settings UTxO: WalletConfig { members: [merchant]
 subscriber ─subscribe─▶ smart wallet (admin = subscriber, NFT "pullpay", deposit)
                         spenders:  lovelace_spending_period_limit(price / interval)   ← library
                                    full_recipient_allow_list([merchant payout])       ← library
-                                   mandate_terms(starts_at, ends_at)                  ← pullpay
+                                   mandate_terms(starts_at, ends_at), no native tokens ← pullpay
                      └─▶ notice UTxO at subscription_registry (merchant discovery)    ← pullpay
 merchant ──charge──▶ Spend: price → payout, rest stays in the wallet, period state advances
 subscriber ─cancel─▶ Close: NFT burned, scripts unregistered, balance + deposits + notice refunded
@@ -36,7 +36,7 @@ subscriber ─cancel─▶ Close: NFT burned, scripts unregistered, balance + de
 | Piece | Where |
 |---|---|
 | Smart wallet, Settings, period limit, recipient allow list | [contracts-library](https://github.com/input-output-hk/contracts-library) (`contracts-library-aiken` v0.1.0, `@contracts-library/meshjs` 0.2.0) |
-| `mandate_terms` spender script: free trial and expiry | [`on-chain/validators/mandate_terms.ak`](on-chain/validators/mandate_terms.ak) |
+| `mandate_terms` spender script: free trial, expiry, lovelace only | [`on-chain/validators/mandate_terms.ak`](on-chain/validators/mandate_terms.ak) |
 | `subscription_registry`: notices merchants list | [`on-chain/validators/subscription_registry.ak`](on-chain/validators/subscription_registry.ak) |
 | SDK: derive scripts, build every transaction, read state | [`off-chain/src/pullpay.ts`](off-chain/src/pullpay.ts) |
 | CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
@@ -96,7 +96,7 @@ PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile cancel <walletHash>
 | Script | Hash / address |
 |---|---|
 | `subscription_registry` | hash `7ee33b926834bd7d983ca9d433cee0cc1918ed5bcb5f78ab795d7057` · address `addr_test1wplwxwujdq6t6lvc8j5agv7wurxpjx8dt094779t09whq4chqhwe6` |
-| `mandate_terms` (unapplied) | `216ac65d0ec6791666b8caebc6a6f8ff75fb967516925a3d9b71609d` |
+| `mandate_terms` (unapplied) | `06e62ac5763215eea3160c17e7656b2693f177268ceb68475510af8d` |
 
 `mandate_terms`, the smart wallet and its library spender scripts are parameterized per
 subscription. Each subscription therefore has its own script hashes, derived from the notice (see
@@ -106,14 +106,16 @@ Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md).
 
 ## Tests
 
-- **On-chain** (`aiken check`): 17 tests on the trial and expiry edges, unbounded validity ranges,
-  tampered datum entries, out-of-band unregistration and registry authorization, plus a property test
-  over random windows.
+- **On-chain** (`aiken check`): 20 tests on the trial and expiry edges, unbounded validity ranges,
+  tampered datum entries, native-token pulls, out-of-band unregistration and registry authorization,
+  plus a property test over random windows.
 - **Off-chain unit tests** (vitest): offer encoding, period maths, charge eligibility, and notice and
   datum round-trips. Notice verification rejects forged wallets.
-- **End-to-end on Yaci devnet**: merchant launch → subscribe → trial refused → charge → second charge
-  in the same period rejected by the period-limit script → payout to another address rejected by the
-  allow list → top up → cancel with full refund.
+- **End-to-end on Yaci devnet**: merchant launch → subscribe → trial refused → a native token is
+  deposited → payout to another address rejected by the allow list → pulling the token rejected by
+  `mandate_terms` → charge → second charge in the same period rejected by the period-limit script →
+  top up → cancel with full refund, token included. Each attack is asserted against the hash of the
+  script that must reject it.
 
 ## Business model
 

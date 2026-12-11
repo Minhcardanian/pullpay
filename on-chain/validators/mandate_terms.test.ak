@@ -108,6 +108,35 @@ fn charge_tx(validity: Interval) -> Transaction {
   }
 }
 
+const gold_policy = #"44444444444444444444444444444444444444444444444444444444"
+
+/// A charge from a wallet holding 10 GOLD; `pulled` of it goes to the merchant.
+fn token_charge_tx(pulled: Int) -> Transaction {
+  let gold = fn(n) { assets.from_asset(gold_policy, "GOLD", n) }
+  let tx = charge_tx(range(1_500_000, 1_600_000))
+  expect [wallet_in] = tx.inputs
+  expect [wallet_out, payout] = tx.outputs
+  Transaction {
+    ..tx,
+    inputs: [
+      Input {
+        ..wallet_in,
+        output: Output {
+          ..wallet_in.output,
+          value: assets.merge(wallet_in.output.value, gold(10)),
+        },
+      },
+    ],
+    outputs: [
+      Output {
+        ..wallet_out,
+        value: assets.merge(wallet_out.value, gold(10 - pulled)),
+      },
+      Output { ..payout, value: assets.merge(payout.value, gold(pulled)) },
+    ],
+  }
+}
+
 // ---------------------------------------------------------------- publish
 
 test publish_registers_with_canonical_data() {
@@ -248,4 +277,16 @@ test prop_inside_window_accepted(offsets via fuzz_offsets()) {
 
 fn fuzz_offsets() -> Fuzzer<(Int, Int)> {
   fuzz.both(fuzz.int_between(0, 400_000), fuzz.int_between(1, 500_000))
+}
+
+test charge_leaves_tokens_untouched() {
+  withdraw(token_charge_tx(0))
+}
+
+test charge_pulling_tokens_rejected() fail {
+  withdraw(token_charge_tx(1))
+}
+
+test charge_pulling_all_tokens_rejected() fail {
+  withdraw(token_charge_tx(10))
 }

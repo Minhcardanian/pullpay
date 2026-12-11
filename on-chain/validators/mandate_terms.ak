@@ -1,6 +1,6 @@
 //// Delegated `mandate_terms` spender script (withdraw-0) for a
 //// contracts-library smart wallet: every spend must land inside the mandate
-//// window `[starts_at, ends_at]`. It is stateless (its `Data` in the wallet's
+//// window `[starts_at, ends_at]` and move no native token. It is stateless (its `Data` in the wallet's
 //// `spenders` map is the canonical `0`) and plugs into the wallet through the
 //// library's `reference_publish` / `reference_withdraw` framework, exactly
 //// like the library's own reference scripts.
@@ -40,7 +40,15 @@ validator mandate_terms(
       wallet_token_name,
       own_hash,
       withdrawal.Spender,
-      fn(tx) { mandate.within_window(tx, starts_at, ends_at) },
+      fn(tx) {
+        mandate.charge_allowed(
+          tx,
+          wallet,
+          wallet_token_name,
+          starts_at,
+          ends_at,
+        )
+      },
     )
   }
 

@@ -28,7 +28,7 @@ credential and NFT name:
 |---|---|---|---|---|
 | `lovelace_spending_period_limit` | contracts-library | `interval`, `max_spend = price` | `{ period, acc_spend }` | at most `price` leaves the wallet per `[k·interval, (k+1)·interval)` period |
 | `full_recipient_allow_list` | contracts-library | `[payout]` | `0` | value can only leave to the payout address; no hidden outflows |
-| `mandate_terms` | pullpay | `starts_at`, `ends_at` | `0` | the spend's validity range lies inside `[starts_at, ends_at]` |
+| `mandate_terms` | pullpay | `starts_at`, `ends_at` | `0` | the spend's validity range lies inside `[starts_at, ends_at]`, and no native token moves |
 
 ## Validators written for pullpay
 
@@ -37,7 +37,7 @@ credential and NFT name:
 - `publish`:
   - `RegisterCredential`: `starts_at < ends_at`, and the script's own entry in the new wallet datum is the canonical `0`.
   - `UnregisterCredential`: the script is leaving a wallet input's datum, or is re-registered in the same transaction (library `reference_publish`).
-- `withdraw`: the script's entry is `0` on both the wallet input and the wallet output (library `reference_withdraw`), and the validity range has finite bounds with `lower ≥ starts_at` and `upper ≤ ends_at`.
+- `withdraw`: the script's entry is `0` on both the wallet input and the wallet output (library `reference_withdraw`), and the validity range has finite bounds with `lower ≥ starts_at` and `upper ≤ ends_at`. Also, no native token class changes quantity in the wallet (library `only_allowed_assets_moved` with an empty allow list), so a merchant can only ever pull lovelace.
 
 ### `subscription_registry` (spend)
 
@@ -64,7 +64,7 @@ SubscriptionNotice {
 
 1. Only `M` can pull, because the wallet's M-of-N floor is `[M], 1`.
 2. At most `price` lovelace leaves a wallet per billing period, whatever the number of transactions.
-3. Pulled value can only go to the payout address committed at subscribe time.
+3. Pulled value can only go to the payout address committed at subscribe time, and it is only lovelace. Native tokens in the wallet can only leave on cancel.
 4. Nothing can be pulled before `starts_at` (the trial) or after `ends_at` (expiry).
 5. Only `S` can cancel. Cancelling returns the whole balance, the script deposits and the notice's ADA.
 6. The merchant cannot change the terms of an existing subscription. Every term is a script parameter, and changing a parameter changes the script hash the wallet datum names.

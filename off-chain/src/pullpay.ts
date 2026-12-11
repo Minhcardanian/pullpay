@@ -61,7 +61,8 @@ import { appliedScript } from "./blueprint.js";
 //   • full_recipient_allow_list (library)       — only to the merchant's payout
 //                                                 address;
 //   • mandate_terms (pullpay)                   — only between the end of the
-//                                                 free trial and the expiry.
+//                                                 free trial and the expiry,
+//                                                 and never native tokens.
 //
 // The merchant's wallet config (members = [merchant], threshold = 1) lives in
 // one contracts-library Settings UTxO the merchant launches once and every
@@ -149,12 +150,17 @@ export type Subscription = {
   endsAt: number;
 };
 
-/** The three delegated spender scripts of one subscription wallet. */
+/** The delegated spender scripts of one subscription wallet. */
 export type SpenderScripts = {
   periodLimit: PlutusScript;
   allowList: PlutusScript;
   mandate: PlutusScript;
 };
+
+/** Every spender script, in the order the wallet datum lists them. */
+export function allSpenders(scripts: SpenderScripts): PlutusScript[] {
+  return [scripts.periodLimit, scripts.allowList, scripts.mandate];
+}
 
 /** A subscription's live on-chain state. */
 export type SubscriptionState = {
@@ -271,7 +277,7 @@ export function mandateTermsScript(walletHash: string, startsAt: number, endsAt:
   ]);
 }
 
-/** The three spender scripts that enforce a subscription's terms. */
+/** The spender scripts that enforce a subscription's terms. */
 export function spenderScripts(s: Subscription): SpenderScripts {
   const wallet = { kind: "script", hash: s.walletHash } as const;
   return {
@@ -587,7 +593,7 @@ export class PullPay {
           a.unit === "lovelace" ? { unit: "lovelace", quantity: (BigInt(a.quantity) - s.price).toString() } : a,
         ),
         signers: [profile.keyHash],
-        spenderScripts: [scripts.periodLimit, scripts.allowList, scripts.mandate],
+        spenderScripts: allSpenders(scripts),
         validFrom: from,
         validUntil: until,
       }),
@@ -645,7 +651,7 @@ export class PullPay {
     // output so opening and funding the subscription is a single transaction.
     const parts: PartEntry[] = [
       authorizationParts({ kind: "key", hash: keyHash }, undefined),
-      [scripts.periodLimit, scripts.allowList, scripts.mandate].map(registerWithdrawalScript),
+      allSpenders(scripts).map(registerWithdrawalScript),
       mint.plutus({
         script: walletScript,
         redeemer: { data: (tx) => walletMintRedeemer(tx.output("wallet")) },
@@ -703,7 +709,7 @@ export class PullPay {
           walletTokenName: WALLET_TOKEN_NAME,
           walletUtxo: state.walletUtxo,
           admin: { kind: "key", hash: keyHash },
-          deregisterScripts: [scripts.periodLimit, scripts.allowList, scripts.mandate],
+          deregisterScripts: allSpenders(scripts),
         }),
       );
     }
