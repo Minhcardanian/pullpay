@@ -10,29 +10,17 @@ import {
 
 import { chainTime, devnetNetwork, type MerchantProfile, type NetworkId, PullPay } from "./pullpay.js";
 
-// Node-only helpers: reading configuration from the environment, persisting the
-// merchant profile, and wiring up a provider + wallet. Importing this in a
-// browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root, which already carries the bundled blueprint, and use the
-// browser wallet's CIP-30 API as the payer.
+// Node-only helpers (env, providers, mnemonic wallets, files). Browser code
+// imports the package root instead.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
 
-// Demeter's Blockfrost-compatible API, authenticated by the key in the hostname.
 const demeterUrl = (network: Network, apiKey: string) =>
   `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
 
-// How this project reaches the chain. The choice is driven entirely by the
-// shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
-//
-//   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
-//     YaciProvider against its Blockfrost-compatible API; no API key is
-//     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → a public provider for CARDANO_NETWORK: Blockfrost
-//     (BLOCKFROST_PROJECT_ID) or Demeter's Blockfrost-compatible API
-//     (DEMETER_API_KEY).
+// INDEXER_URL in ../.env (the cardano-init connection seam) selects a local
+// devnet; otherwise Blockfrost or Demeter serve CARDANO_NETWORK.
 export type ChainProvider = BlockfrostProvider | YaciProvider;
 
 export type ProviderConfig =
@@ -52,15 +40,9 @@ export type EnvResult =
   | { ok: false; missing: string[] };
 
 /**
- * Load configuration from the environment. Reads the given dotenv files (the
- * shared `../.env` for CARDANO_NETWORK + the infrastructure connection details,
- * and the gitignored `.env.local` for secrets) without overriding anything
- * already set in `process.env`.
- *
- * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to a public network (INDEXER_URL absent): requires
- * BLOCKFROST_PROJECT_ID or DEMETER_API_KEY, and MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preprod).
+ * Configuration from the wallet's env file (PULLPAY_ENV, default .env.local)
+ * and ../.env; the first file to set a key wins and `process.env` wins over
+ * both. Needs MNEMONIC, plus a provider key when no devnet is configured.
  */
 export function loadEnv(
   envFiles = [process.env.PULLPAY_ENV ?? ".env.local", "../.env", ".env"],
@@ -77,7 +59,6 @@ export function loadEnv(
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
@@ -100,7 +81,6 @@ export function loadEnv(
     }
   }
 
-  // A signing wallet is needed in both modes.
   if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
   if (missing.length > 0) return { ok: false, missing };
 
@@ -118,23 +98,16 @@ export function loadEnv(
 /** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
   if (config.kind === "yaci") {
-    // Two-arg form wires up the faucet/topup admin API when available.
     return config.adminUrl
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
-  // A project id selects Blockfrost (its prefix names the network); a URL
-  // selects Mesh's custom-endpoint mode (Demeter).
   if (config.kind === "blockfrost-project") return new BlockfrostProvider(config.projectId);
   return new BlockfrostProvider(config.url);
 }
 
 /**
- * The network to build for. A public network is known by name. A local
- * devnet is described as a `customNetwork` with its own slot clock (it
- * restarts with a new genesis): its slot length and epoch length from the
- * indexer's `/genesis` when it serves one (else 1 s slots), and its start from
- * the latest block's time and slot.
+ * The network to build for: a public one by name, a devnet by its slot clock.
  */
 export async function resolveNetwork(
   env: PullPayEnv,
@@ -156,17 +129,14 @@ export function saveMerchant(profile: MerchantProfile, path = MERCHANT_FILE): vo
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
- * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
+ * A provider and an initialized mnemonic wallet for the environment.
  */
 export async function createWalletFromEnv(env: PullPayEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
-  // The wallet and the contracts share this one provider object on purpose:
-  // MeshWallet reads its UTxOs through the provider's shared cache (kept for
-  // 10 s), and a submit clears that cache, so the next build sees the UTxOs
-  // the last one spent as gone.
+  // Wallet and builder share one provider: a submit clears its 10 s UTxO
+  // cache, so the next build does not reuse spent inputs.
   const provider = createProvider(env.provider);
   const wallet = new MeshWallet({
     networkId: env.networkId,
@@ -193,11 +163,8 @@ export async function createPullPayFromEnv(env: PullPayEnv): Promise<{
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Wait until a submitted tx is on chain (its outputs are queryable). Indexers
- * return 404 for a not-yet-included tx, so errors are retried. With `address`,
- * also wait until that address lists the tx's outputs: a public indexer can
- * serve a tx before its address index catches up, and the next command would
- * see a stale wallet.
+ * Wait until a tx is indexed, and with `address` until that address lists
+ * its outputs too (address indexes can lag behind).
  */
 export async function waitForTx(
   provider: ChainProvider,
@@ -241,12 +208,8 @@ export async function waitUntil(
 }
 
 /**
- * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
- * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
- * devnet's `just dev`.
- *
- * `ada` is the amount in **ADA** (Yaci's topup unit), not lovelace.
+ * Devnet only: fund `address` with `ada` ADA (not lovelace) from the faucet
+ * and wait for it. Returns false on public networks.
  */
 export async function topupOnDevnet(
   provider: ChainProvider,

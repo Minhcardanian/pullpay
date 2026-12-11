@@ -49,26 +49,10 @@ import {
 
 import { appliedScript } from "./blueprint.js";
 
-// pullpay: recurring pull payments ("direct debit") on Cardano.
-//
-// A subscription is a contracts-library smart wallet owned by the subscriber
-// (its `admin`, who alone can cancel) whose only spending member is the
-// merchant. Three delegated spender scripts bound to that wallet decide what
-// the merchant can pull:
-//
-//   • lovelace_spending_period_limit (library) — at most `price` per period;
-//   • full_recipient_allow_list (library)       — only to the merchant's payout
-//                                                 address;
-//   • mandate_terms (pullpay)                   — only between the end of the
-//                                                 free trial and the expiry,
-//                                                 and never native tokens.
-//
-// The merchant's wallet config (members = [merchant], threshold = 1) lives in
-// one contracts-library Settings UTxO the merchant launches once and every
-// subscriber wallet reads. Opening a subscription also leaves a notice at the
-// `subscription_registry` script, which is how merchants find subscribers.
-//
-// This module has no Node-only dependencies: the frontend imports it as is.
+// pullpay SDK: a subscription is a contracts-library smart wallet (admin =
+// subscriber) whose only member is the merchant, bounded by three spender
+// scripts: lovelace_spending_period_limit and full_recipient_allow_list
+// (library) and mandate_terms (pullpay). See spec/pullpay.md. Browser-safe.
 
 /** Network id of the addresses this library derives: 0 for test networks. */
 export type NetworkId = 0 | 1;
