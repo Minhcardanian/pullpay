@@ -42,6 +42,11 @@ frontend:
 frontend-devnet:
     @just -f frontend/Justfile devnet
 
+# --- CI ---
+# Everything GitHub CI runs, locally (run it before pushing).
+ci:
+    @scripts/local-ci.sh
+
 # --- Preprod ---
 # Run the whole flow on preprod and record the transactions (see docs/preprod.md).
 preprod-demo:

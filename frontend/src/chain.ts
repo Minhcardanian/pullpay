@@ -83,10 +83,16 @@ export async function burnerWallet(): Promise<TxWallet> {
   const wallet = new MeshWallet({ networkId: 0, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  if ((await provider.fetchAddressUTxOs(address)).length === 0) {
-    await provider.addressTopup(address, "10");
-    await provider.addressTopup(address, "1000");
-    for (let i = 0; i < 60 && (await provider.fetchAddressUTxOs(address)).length < 2; i++) await sleep(1000);
+  const funded = async () => (await provider.fetchAddressUTxOs(address)).length >= 2;
+  for (let attempt = 0; !(await funded()); attempt++) {
+    if (attempt === 12) throw new Error("The devnet faucet did not fund the burner wallet");
+    try {
+      await provider.addressTopup(address, "10");
+      await provider.addressTopup(address, "1000");
+    } catch {
+      // faucet still starting
+    }
+    for (let i = 0; i < 15 && !(await funded()); i++) await sleep(1000);
   }
   return wallet;
 }

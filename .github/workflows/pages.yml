@@ -3,6 +3,7 @@ name: Deploy app
 on:
   push:
     branches: [master]
+    paths: ["frontend/**", "off-chain/src/**", "on-chain/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

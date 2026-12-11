@@ -67,8 +67,8 @@ pullpay/
 - **No generated or secret files in git**: `plutus.json`, `*.generated.ts`, `dist/`, devnet logs,
   `.env.local`, `merchant.json` and `offer.json` stay ignored. The committed `.env` keeps
   `INDEXER_URL` blank.
-- **Commits**: imperative, title-only messages. `just build && just test` (including the devnet
-  integration test) passes before every push.
+- **Commits**: imperative, title-only messages. `just ci` (the GitHub pipeline, run locally) passes
+  before every push; batch commits rather than pushing each one.
 - **Pins**: `contracts-library-aiken` (aiken.toml) and `@contracts-library/meshjs`
   (package.json) are bumped together.
 

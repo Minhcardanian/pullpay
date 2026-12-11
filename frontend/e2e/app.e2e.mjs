@@ -16,7 +16,9 @@ async function session(name) {
 
 async function connect(page) {
   await page.click("text=Use a funded burner wallet", { timeout: 60_000 });
-  await page.waitForSelector("text=Burner wallet ·", { timeout: 120_000 });
+  await page.locator("text=Burner wallet ·").or(page.locator(".error")).first().waitFor({ timeout: 240_000 });
+  const err = await page.$(".error");
+  if (err) throw new Error(`connect: ${await err.textContent()}`);
 }
 
 async function confirmed(page, label) {
