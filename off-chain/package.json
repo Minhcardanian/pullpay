@@ -1,7 +1,7 @@
 {
   "name": "pullpay-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for pullpay — importable as a library",
+  "description": "pullpay SDK and CLI: recurring pull payments on contracts-library smart wallets",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

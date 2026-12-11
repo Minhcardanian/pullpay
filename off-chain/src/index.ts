@@ -1,11 +1,9 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Library entry point: the framework-agnostic core, safe for a browser bundle
+// as well as a backend.
 //
-//   import { GiftCardContract, ProtocolSettings } from "pullpay-off-chain";
+//   import { PullPay, makeOffer } from "pullpay-off-chain";
 //
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "pullpay-off-chain/node" subpath so they never reach a browser
-// bundle.
-export * from "./contract.js";
-export * from "./settings.js";
+// Node-only helpers (environment, wallets from a mnemonic, files) live behind
+// the "pullpay-off-chain/node" subpath so they never reach a browser bundle.
+export * from "./blueprint.js";
+export * from "./pullpay.js";
