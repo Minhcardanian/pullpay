@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 
 import { walletDepositParts, walletSpendParts } from "@contracts-library/meshjs";
-import { type BuiltTx, ForgeScript, MeshWallet, mint, resolveScriptHash, stringToHex, YaciProvider } from "@meshsdk/core";
+import { type BuiltTx, deserializeAddress, ForgeScript, MeshWallet, mint, resolveScriptHash, stringToHex, YaciProvider } from "@meshsdk/core";
 import { config as loadDotenv } from "dotenv";
 import { describe, expect, it } from "vitest";
 
@@ -102,6 +102,9 @@ const lovelaceAt = async (provider: YaciProvider, address: string) =>
     const [found] = await pullpay.states({ merchantKeyHash: profile.keyHash });
     expect(found?.subscription).toEqual(subscription);
     expect(found?.balance).toBe(20n * ADA);
+    // The deposit keeps the subscriber's stake key, so it keeps earning rewards.
+    const stakeOf = (a: string) => deserializeAddress(a).stakeCredentialHash;
+    expect(stakeOf(found!.walletUtxo!.output.address)).toBe(stakeOf(subscriber.address));
 
     // Still in the trial: no charge can be built.
     await expect(pullpay.charge(merchant.wallet, profile, found!)).rejects.toThrow(/trial/);

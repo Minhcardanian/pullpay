@@ -18,7 +18,7 @@ and when.
 | UTxO | Address | Holds | Datum |
 |---|---|---|---|
 | Merchant settings | contracts-library `settings` script (params: seed, `M`) | settings NFT | `SettingsDatum { current: WalletConfig { members: [M], threshold: 1 } }` |
-| Subscription wallet | contracts-library `smart_wallet` (params: seed, settings policy, `"pullpay"`, admin `S`) | wallet NFT `"pullpay"` + deposit | `WalletDatum { spenders, depositors: [] }` |
+| Subscription wallet | contracts-library `smart_wallet` (params: seed, settings policy, `"pullpay"`, admin `S`), with `S`'s stake credential | wallet NFT `"pullpay"` + deposit | `WalletDatum { spenders, depositors: [] }` |
 | Notice | `subscription_registry` | 2.5 ADA | `SubscriptionNotice` |
 
 Each subscription wallet registers three withdraw-0 spender scripts, all parameterized by the wallet's
@@ -55,7 +55,7 @@ SubscriptionNotice {
 ## Transactions
 
 1. **Launch merchant** (signed by `M`): spends a seed UTxO and mints the settings NFT. The settings output holds `WalletConfig { [M], 1 }`.
-2. **Subscribe** (signed by `S`): spends the wallet seed, mints the wallet NFT and registers the three spender scripts. It outputs the wallet (`deposit` + NFT, datum with period state `{0, 0}`) and a notice at the registry. `starts_at = now + trial` and `ends_at = starts_at + periods · interval`.
+2. **Subscribe** (signed by `S`): spends the wallet seed, mints the wallet NFT and registers the three spender scripts. The wallet address carries `S`'s stake credential, so the deposit keeps earning `S`'s staking rewards; the wallet validator only checks the payment credential, and every continuation keeps the same address. It outputs the wallet (`deposit` + NFT, datum with period state `{0, 0}`) and a notice at the registry. `starts_at = now + trial` and `ends_at = starts_at + periods · interval`.
 3. **Charge** (signed by `M`): spends the wallet (`Spend`), reads the merchant settings as a reference input, invokes the three spender scripts, pays `price` to the payout address and returns the rest to the wallet. The period state advances to `{period_end(lower), acc + price}`. The validity window is `[now, min(now + 10 min, period_end, ends_at)]`.
 4. **Top up** (anyone): `Deposit` with an unchanged datum and added lovelace.
 5. **Cancel** (signed by `S`): `Close` burns the wallet NFT and unregisters the three scripts. The deposits are refunded. The same transaction spends the notice. Everything returns to `S`.

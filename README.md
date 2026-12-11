@@ -11,8 +11,9 @@ Cardano has no "pull" payments: every payment needs the payer's signature, so su
 billing, memberships and payroll-style flows can't run on-chain. pullpay adds them with the
 contracts-library smart wallet:
 
-- The **subscriber** approves a plan once and funds a smart wallet that they own. They can top it up or
-  cancel at any time. Cancelling refunds everything that hasn't been pulled.
+- The **subscriber** approves a plan once and funds a smart wallet that they own. The deposit keeps
+  earning their staking rewards. They can top it up or cancel at any time. Cancelling refunds
+  everything that hasn't been pulled.
 - The **merchant** pulls the plan price once per billing period, from a dashboard or a cron job.
 - The **chain** enforces the terms. The merchant can pull at most the price per period, only to its
   payout address, never during the free trial and never after the mandate expires.
@@ -133,7 +134,6 @@ roadmap are in [`docs/pitch.pdf`](docs/pitch.pdf).
 
 - Lower the charge fee: per-wallet reference scripts and batching several pulls into one transaction.
 - Protocol fee output and stablecoin plans (USDM, iUSD).
-- Keep the subscriber's stake credential on the wallet address, so deposits keep earning staking rewards.
 - Merchant webhooks, a checkout widget, and e-commerce plugins.
 - An audit together with the contracts-library release, then mainnet.
 

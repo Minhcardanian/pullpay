@@ -37,7 +37,6 @@ import {
   settingsScript,
   settingsScriptAddress,
   smartWalletScript,
-  smartWalletScriptAddress,
   spendingPeriodStateToData,
   walletCloseParts,
   walletConfigToData,
@@ -263,8 +262,12 @@ export function subscriptionWalletScript(
   });
 }
 
-export function subscriptionWalletAddress(s: Subscription, networkId: NetworkId): string {
-  return smartWalletScriptAddress(subscriptionWalletScript(s), networkId);
+/**
+ * The wallet's address. With the subscriber's stake key the deposit keeps
+ * earning their staking rewards; the wallet only checks the payment part.
+ */
+export function subscriptionWalletAddress(s: Subscription, networkId: NetworkId, stakeKeyHash?: string): string {
+  return serializePlutusScript(subscriptionWalletScript(s), stakeKeyHash, networkId).address;
 }
 
 /** The pullpay `mandate_terms` spender script for one wallet. */
@@ -621,7 +624,8 @@ export class PullPay {
     const payer = await this.builder.readPayer(wallet);
     const seedUtxo = payer.utxos[0];
     if (seedUtxo === undefined) throw new Error("The subscriber wallet has no UTxOs");
-    const { keyHash } = await this.keyHashOf(wallet);
+    const { keyHash, address } = await this.keyHashOf(wallet);
+    const stakeKeyHash = deserializeAddress(address).stakeCredentialHash || undefined;
 
     const t = now ?? (await chainTime(this.provider));
     const startsAt = Math.ceil((t + offer.plan.trialMs) / 1000) * 1000;
@@ -660,7 +664,7 @@ export class PullPay {
       spend.pubKey({ utxo: seedUtxo }),
       output({
         label: "wallet",
-        address: smartWalletScriptAddress(walletScript, this.networkId),
+        address: subscriptionWalletAddress(subscription, this.networkId, stakeKeyHash),
         value: { lovelace: deposit, [subscription.walletHash + WALLET_TOKEN_NAME]: 1n },
         datum: { type: "inline", data: walletDatumToData(datum) },
       }),
@@ -756,7 +760,7 @@ export class PullPay {
   async state(subscription: Subscription, noticeUtxo?: UTxO | null): Promise<SubscriptionState> {
     const unit = subscription.walletHash + WALLET_TOKEN_NAME;
     const walletUtxo =
-      (await this.provider.fetchAddressUTxOs(subscriptionWalletAddress(subscription, this.networkId), unit)).find(
+      (await this.provider.fetchAddressUTxOs(await this.walletAddressOf(subscription, unit), unit)).find(
         (u) => u.output.amount.some((a) => a.unit === unit),
       ) ?? null;
     if (walletUtxo) inlineOnly(walletUtxo);
@@ -781,6 +785,18 @@ export class PullPay {
       chargedPeriod,
       chargedInPeriod,
     };
+  }
+
+  /** Where the wallet NFT sits (its address carries the subscriber's stake key, if any). */
+  private async walletAddressOf(subscription: Subscription, unit: string): Promise<string> {
+    try {
+      const holders: { address: string; quantity: string }[] = await this.provider.get(`assets/${unit}/addresses`);
+      const holder = holders.find((h) => BigInt(h.quantity) > 0n);
+      if (holder) return holder.address;
+    } catch {
+      // closed wallets and indexers without the endpoint
+    }
+    return subscriptionWalletAddress(subscription, this.networkId);
   }
 
   /** States of every subscription matching `filter`. */
