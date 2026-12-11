@@ -20,6 +20,8 @@ export default defineConfig({
   },
   define: { global: "globalThis" },
   server: { port: 5173, fs: { allow: [".."] } },
-  build: { target: "es2022" },
+  // Mesh's CBOR package has circular CommonJS requires: evaluate every
+  // require lazily and in order, as Node does.
+  build: { target: "es2022", commonjsOptions: { strictRequires: true, transformMixedEsModules: true } },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
 });

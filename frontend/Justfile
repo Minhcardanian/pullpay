@@ -6,7 +6,7 @@ _install:
     @just -f ../off-chain/Justfile build
 
 build: _install
-    @npm run --silent build
+    @NODE_OPTIONS=--max-old-space-size=6144 npm run --silent build
 
 test: build
 
