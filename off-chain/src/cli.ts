@@ -19,6 +19,7 @@ import {
   decodeOffer,
   encodeOffer,
   makeOffer,
+  type MerchantProfile,
   type SubscriptionState,
 } from "./pullpay.js";
 
@@ -31,6 +32,7 @@ const USAGE = `usage: npx tsx src/cli.ts <command>
   subscribe <depositAda> [offerFile]             open and fund a subscription
   list                                           subscriptions of this wallet (merchant or subscriber)
   charge [walletHash]                            pull payments due (all, or one)
+  keeper [everySec]                              collect due payments forever (default every 60 s)
   topup <walletHash> <ada>                       add funds to a subscription
   cancel <walletHash>                            close a subscription, refund the balance`;
 
@@ -65,6 +67,31 @@ async function findState(ctx: Awaited<ReturnType<typeof connect>>, walletHash: s
   const state = states.find((s) => s.subscription.walletHash.startsWith(walletHash));
   if (!state) throw new Error(`No subscription ${walletHash} for this wallet`);
   return state;
+}
+
+/** Charge every due subscription of `merchant` (or those whose wallet hash starts with `only`). */
+async function chargeDue(ctx: Awaited<ReturnType<typeof connect>>, merchant: MerchantProfile, only?: string) {
+  const now = await chainTime(ctx.provider);
+  const states = (await ctx.pullpay.states({ merchantKeyHash: merchant.keyHash })).filter(
+    (s) => !only || s.subscription.walletHash.startsWith(only),
+  );
+  let charged = 0n;
+  for (const state of states) {
+    const id = `${state.subscription.walletHash.slice(0, 16)}…`;
+    const status = chargeStatus(state, now);
+    if (!status.ok) {
+      console.log(`${when(now)} skip ${id}: ${status.reason}`);
+      continue;
+    }
+    try {
+      const tx = await submit(await ctx.pullpay.charge(ctx.wallet, merchant, state, now), ctx);
+      charged += state.subscription.price;
+      console.log(`${when(now)} charged ${id}: ${tx}`);
+    } catch (err) {
+      console.error(`${when(now)} failed ${id}: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  console.log(`${when(now)} collected ${ada(charged)} from ${states.length} subscription(s).`);
 }
 
 function describe(state: SubscriptionState, now: number): string {
@@ -146,24 +173,23 @@ async function main(): Promise<void> {
     case "charge": {
       const merchant = loadMerchant();
       if (!merchant) throw new Error(`No ${MERCHANT_FILE}; run merchant-init first`);
-      const ctx = await connect();
-      const now = await chainTime(ctx.provider);
-      const states = (await ctx.pullpay.states({ merchantKeyHash: merchant.keyHash })).filter(
-        (s) => !args[0] || s.subscription.walletHash.startsWith(args[0]),
-      );
-      let charged = 0n;
-      for (const state of states) {
-        const status = chargeStatus(state, now);
-        if (!status.ok) {
-          console.log(`skip ${state.subscription.walletHash.slice(0, 16)}…: ${status.reason}`);
-          continue;
-        }
-        const tx = await submit(await ctx.pullpay.charge(ctx.wallet, merchant, state, now), ctx);
-        charged += state.subscription.price;
-        console.log(`charged ${state.subscription.walletHash.slice(0, 16)}…: ${tx}`);
-      }
-      console.log(`Collected ${ada(charged)} from ${states.length} subscription(s).`);
+      await chargeDue(await connect(), merchant, args[0]);
       return;
+    }
+    case "keeper": {
+      const merchant = loadMerchant();
+      if (!merchant) throw new Error(`No ${MERCHANT_FILE}; run merchant-init first`);
+      const everyMs = Number(args[0] ?? "60") * 1000;
+      const ctx = await connect();
+      console.log(`Keeper for ${merchant.name}: collecting due payments every ${everyMs / 1000}s (Ctrl-C to stop).`);
+      for (;;) {
+        try {
+          await chargeDue(ctx, merchant);
+        } catch (err) {
+          console.error(`round failed: ${err instanceof Error ? err.message : err}`);
+        }
+        await new Promise((r) => setTimeout(r, everyMs));
+      }
     }
     case "topup": {
       if (!args[0] || !args[1]) throw new Error(USAGE);

@@ -36,6 +36,10 @@ list: _install
 charge wallet="": _install
     npx tsx src/cli.ts charge {{wallet}}
 
+# Collect due payments every <every> seconds until stopped (run it as a service).
+keeper every="60": _install
+    npx tsx src/cli.ts keeper {{every}}
+
 topup wallet ada: _install
     npx tsx src/cli.ts topup {{wallet}} {{ada}}
 
