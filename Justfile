@@ -42,6 +42,11 @@ frontend:
 frontend-devnet:
     @just -f frontend/Justfile devnet
 
+# --- Preprod ---
+# Run the whole flow on preprod and record the transactions (see docs/preprod.md).
+preprod-demo:
+    @scripts/preprod-demo.sh
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'

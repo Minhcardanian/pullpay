@@ -16,6 +16,14 @@
 
 ## Demo run
 
+One command runs everything and records the transactions below:
+
+```bash
+just preprod-demo
+```
+
+Or step by step:
+
 ```bash
 cd off-chain
 just merchant-init "pullpay demo"
@@ -32,4 +40,3 @@ PULLPAY_ENV=.env.subscriber.local just cancel <walletHash>
 | Merchant settings launch | _pending_ |
 | Subscribe | _pending_ |
 | Charge | _pending_ |
-| Cancel | _pending_ |

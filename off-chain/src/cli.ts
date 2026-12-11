@@ -117,7 +117,12 @@ async function main(): Promise<void> {
       }
       const ctx = await connect();
       console.log(`network: ${env.env.network} via ${env.env.provider.kind}`);
+      const balance = (await ctx.provider.fetchAddressUTxOs(ctx.address)).reduce(
+        (sum, u) => sum + BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0"),
+        0n,
+      );
       console.log(`wallet: ${ctx.address} (key ${ctx.keyHash})`);
+      console.log(`balance: ${ada(balance)}`);
       const merchant = loadMerchant();
       console.log(merchant ? `merchant: ${merchant.name}` : `merchant: none (merchant-init <name>)`);
       return;
