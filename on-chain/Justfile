@@ -1,12 +1,5 @@
-# On-chain component (Aiken + contracts-library, beta)
-# Part of pullpay
-#
-# The Settings validator the gift card reads is not built here: it ships
-# precompiled in @contracts-library/meshjs. Deploy and update it from the
-# off-chain component (from the project root):
-#   just -f off-chain/Justfile settings-init
-#   just -f off-chain/Justfile pause
-#   just -f off-chain/Justfile unpause
+# On-chain (Aiken): mandate_terms and subscription_registry. The smart wallet
+# and its other spender scripts come precompiled from @contracts-library/meshjs.
 
 build:
     @aiken build
