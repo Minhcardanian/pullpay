@@ -16,14 +16,17 @@ const DEVNET_ADMIN_URL = (import.meta.env.VITE_YACI_ADMIN_URL as string | undefi
 export const IS_DEVNET = Boolean(DEVNET_URL);
 export const NETWORK = IS_DEVNET ? "devnet" : import.meta.env.VITE_CARDANO_NETWORK || "preprod";
 
-/** Koios's public API sends no CORS headers, so browsers need a Blockfrost-compatible key. */
-export type ProviderKey = { kind: "blockfrost" | "demeter"; key: string };
+/**
+ * Koios's public API sends no CORS headers, so browsers need a Blockfrost-compatible
+ * endpoint: a Demeter port (key or full URL), or a legacy blockfrost.io project id.
+ */
+export type ProviderKey = { kind: "demeter" | "blockfrost"; key: string };
 const PROVIDER_KEY = "pullpay.provider";
 
 /** The chain API key: the build's, else the one this browser saved. */
 export function providerKey(): ProviderKey | null {
-  if (import.meta.env.VITE_BLOCKFROST_PROJECT_ID) return { kind: "blockfrost", key: import.meta.env.VITE_BLOCKFROST_PROJECT_ID };
   if (import.meta.env.VITE_DEMETER_API_KEY) return { kind: "demeter", key: import.meta.env.VITE_DEMETER_API_KEY };
+  if (import.meta.env.VITE_BLOCKFROST_PROJECT_ID) return { kind: "blockfrost", key: import.meta.env.VITE_BLOCKFROST_PROJECT_ID };
   const saved = localStorage.getItem(PROVIDER_KEY);
   return saved ? (JSON.parse(saved) as ProviderKey) : null;
 }
@@ -56,7 +59,9 @@ export async function initPullPay(): Promise<PullPay> {
     const provider =
       pk.kind === "blockfrost"
         ? new BlockfrostProvider(pk.key)
-        : new BlockfrostProvider(`https://${pk.key}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`);
+        : new BlockfrostProvider(
+            /^https?:\/\//.test(pk.key) ? pk.key : `https://${pk.key}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`,
+          );
     client = new PullPay({ provider, network: NETWORK as "preprod" | "preview", networkId: 0 });
   }
   return client;

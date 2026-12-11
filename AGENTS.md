@@ -97,7 +97,7 @@ just preprod-demo                 # run and record the flow on preprod
 - Yaci Store reports a wrong `data_hash` for inline datums on its address endpoint; `inlineOnly` in
   `pullpay.ts` drops it. Mesh's `YaciProvider.fetchAssetAddresses` fails, so lookups fall back to the
   Blockfrost path.
-- Koios's public API has no CORS headers: the CLI uses it keyless, the browser needs a Blockfrost or
-  Demeter key.
+- Koios's public API has no CORS headers: the CLI uses it keyless, the browser needs a Demeter
+  Blockfrost port (key or URL). blockfrost.io takes no new accounts and closes preprod on 2026-12-30.
 - For Cardano specifics, prefer the
   [cardano-dev-skills](https://github.com/cardano-foundation/cardano-dev-skills) over memory.

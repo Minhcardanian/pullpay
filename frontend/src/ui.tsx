@@ -110,25 +110,25 @@ export function ConnectModal() {
 export function ProviderForm({ onDone }: { onDone?: () => void }) {
   const { setKey } = useSession();
   const current = providerKey();
-  const [kind, setKind] = useState<ProviderKey["kind"]>(current?.kind ?? "blockfrost");
+  const [kind, setKind] = useState<ProviderKey["kind"]>(current?.kind ?? "demeter");
   const [key, setKeyText] = useState(current?.key ?? "");
   return (
     <div>
       <p className="muted small">
-        pullpay reads {NETWORK} through a Blockfrost-compatible API. Paste a free key from{" "}
-        <a href="https://blockfrost.io" target="_blank" rel="noreferrer">Blockfrost</a> or{" "}
-        <a href="https://demeter.run" target="_blank" rel="noreferrer">Demeter</a>. It stays in this browser.
+        pullpay reads {NETWORK} through a Blockfrost-compatible API. Add a free Blockfrost port on{" "}
+        <a href="https://demeter.run" target="_blank" rel="noreferrer">Demeter</a> and paste its key or endpoint URL. It
+        stays in this browser.
       </p>
       <div className="field">
         <label htmlFor="provider-kind">Provider</label>
         <select id="provider-kind" value={kind} onChange={(e) => setKind(e.target.value as ProviderKey["kind"])}>
-          <option value="blockfrost">Blockfrost project id</option>
-          <option value="demeter">Demeter API key</option>
+          <option value="demeter">Demeter Blockfrost port (key or URL)</option>
+          <option value="blockfrost">blockfrost.io project id (closes Dec 30)</option>
         </select>
       </div>
       <div className="field">
         <label htmlFor="provider-key">Key</label>
-        <input id="provider-key" value={key} placeholder={kind === "blockfrost" ? `${NETWORK}…` : "dmtr_…"} onChange={(e) => setKeyText(e.target.value.trim())} />
+        <input id="provider-key" value={key} placeholder={kind === "blockfrost" ? `${NETWORK}…` : "dmtr_… or https://…demeter.run/…"} onChange={(e) => setKeyText(e.target.value.trim())} />
       </div>
       <div className="row-actions">
         <button

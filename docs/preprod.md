@@ -5,7 +5,7 @@
 1. Make sure no devnet connection is in `.env` (`INDEXER_URL` blank) and `CARDANO_NETWORK=preprod`.
 2. Put a throwaway test wallet's `MNEMONIC` in `off-chain/.env.local` (merchant) and in
    `off-chain/.env.subscriber.local` (subscriber). Both files are gitignored. No provider key is needed:
-   the CLI uses Koios's free public API unless `BLOCKFROST_PROJECT_ID`, `DEMETER_API_KEY` or
+   the CLI uses Koios's free public API unless `DEMETER_API_KEY`, `BLOCKFROST_PROJECT_ID` or
    `KOIOS_TOKEN` is set.
 3. Fund either address from the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet);
    `just preprod-demo` shares the ADA with the other wallet.

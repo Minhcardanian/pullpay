@@ -17,12 +17,14 @@ import { chainTime, devnetNetwork, type MerchantProfile, type NetworkId, PullPay
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
 
-const demeterUrl = (network: Network, apiKey: string) =>
-  `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+/** A Demeter Blockfrost port: the endpoint URL as the Console shows it, or just its key. */
+export const demeterUrl = (network: Network, keyOrUrl: string) =>
+  /^https?:\/\//.test(keyOrUrl) ? keyOrUrl : `https://${keyOrUrl}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
 
 // INDEXER_URL in ../.env (the cardano-init connection seam) selects a local
-// devnet; otherwise Blockfrost or Demeter serve CARDANO_NETWORK when a key is
-// set, and Koios's free public API when none is.
+// devnet; otherwise a Demeter (or other Blockfrost-compatible) endpoint serves
+// CARDANO_NETWORK when one is set, and Koios's free public API when none is.
+// blockfrost.io closes preprod on 2026-12-30, so its project ids are legacy.
 export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
 
 export type ProviderConfig =
@@ -68,7 +70,7 @@ export function loadEnv(
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
     const projectId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
+    const apiKey = (process.env.DEMETER_API_KEY ?? process.env.BLOCKFROST_URL ?? "").trim();
     const koiosToken = (process.env.KOIOS_TOKEN ?? "").trim();
     if (projectId) {
       provider = { kind: "blockfrost-project", projectId };

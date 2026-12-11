@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Minhcardanian/pullpay/actions/workflows/ci.yml/badge.svg)](https://github.com/Minhcardanian/pullpay/actions/workflows/ci.yml)
 
-**App:** https://minhcardanian.github.io/pullpay/ (preprod; paste a free Blockfrost or Demeter key on first visit) · **Pitch:** [`docs/pitch.pdf`](docs/pitch.pdf)
+**App:** https://minhcardanian.github.io/pullpay/ (preprod; paste a free Demeter Blockfrost-port key on first visit) · **Pitch:** [`docs/pitch.pdf`](docs/pitch.pdf)
 
 **Direct debit for Cardano.** Merchants pull recurring payments from their subscribers, and the
 subscribers never give up custody.
@@ -64,7 +64,7 @@ just test    # Aiken tests, SDK unit tests, then the end-to-end suite on an ephe
 ### Run the app on preprod
 
 ```bash
-cp frontend/.env.example frontend/.env.local   # set VITE_BLOCKFROST_PROJECT_ID (preprod) or VITE_DEMETER_API_KEY
+cp frontend/.env.example frontend/.env.local   # set VITE_DEMETER_API_KEY (a Demeter Blockfrost port key or URL)
 just frontend                                  # http://localhost:5173
 ```
 
