@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export LC_ALL=C.UTF-8
 
-if hits=$(git ls-files -z | grep -zvE '(package-lock\.json|aiken\.lock|\.png|\.pdf)$' | xargs -0 grep -nE '—|–'); then
+# Built from bytes so this file does not match itself.
+dashes=$(printf '\xe2\x80\x94|\xe2\x80\x93')
+if hits=$(git ls-files -z | grep -zvE '(package-lock\.json|aiken\.lock|\.png|\.pdf)$' | xargs -0 grep -nE "$dashes"); then
   echo "Em or en dashes found; use a colon, comma, parentheses or a new sentence:" >&2
   echo "$hits" >&2
   exit 1
