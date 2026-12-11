@@ -41,8 +41,13 @@ pullpay/
 │   ├── node.ts                  Node-only: env, providers, wallet from mnemonic, files
 │   ├── cli.ts                   merchant / subscriber CLI
 │   └── *.test.ts                unit tests; *.integration.test.ts runs on the devnet
-├── frontend/src/                App.tsx (pages), chain.ts (provider, wallets), format.ts
-└── devnet/                      Yaci DevKit lifecycle and smoke test
+├── frontend/
+│   ├── src/                     App.tsx (pages), chain.ts (provider, wallets), format.ts
+│   └── e2e/                     browser end-to-end (Playwright, burner wallets on the devnet)
+├── devnet/                      Yaci DevKit lifecycle and smoke test
+├── scripts/preprod-demo.sh      the whole flow on preprod, recorded into docs/preprod.md
+├── docs/                        preprod.md (runbook + transactions), pitch.pdf (+ pitch/ source)
+└── .github/workflows/           ci.yml (build, all tests, browser e2e), pages.yml (app deploy)
 ```
 
 ## Repository hygiene
@@ -83,6 +88,8 @@ just -f <dir>/Justfile --list     # see a component's targets
 just -f <dir>/Justfile dev        # run its dev/watch/devnet mode (only where it exists)
 just frontend                     # serve the app against preprod (frontend/.env.local)
 just frontend-devnet              # serve it against a running local devnet, with burner wallets
+just -f frontend/Justfile e2e     # browser end-to-end against a running devnet
+just preprod-demo                 # run and record the flow on preprod
 ```
 
 `just -f devnet/Justfile dev` starts a persistent local devnet and writes its connection details into `.env`; off-chain/consumer components then pick it up automatically. `just test-integration` spins the devnet up, runs a smoke test, and tears it down.

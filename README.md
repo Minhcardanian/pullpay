@@ -108,7 +108,8 @@ PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile cancel <walletHash>
 subscription. Each subscription therefore has its own script hashes, derived from the notice (see
 `spenderScripts` in the SDK).
 
-Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md).
+Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md). `just preprod-demo` runs
+the whole flow there and records them.
 
 ## Tests
 
@@ -117,6 +118,8 @@ Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md).
   plus a property test over random windows.
 - **Off-chain unit tests** (vitest): offer encoding, period maths, charge eligibility, and notice and
   datum round-trips. Notice verification rejects forged wallets.
+- **Browser end-to-end** (`just -f frontend/Justfile e2e`, Playwright): two burner-wallet sessions
+  drive the production build through launch → checkout → subscribe → collect → top up → cancel.
 - **End-to-end on Yaci devnet**: merchant launch → subscribe → trial refused → a native token is
   deposited → payout to another address rejected by the allow list → pulling the token rejected by
   `mandate_terms` → charge → second charge in the same period rejected by the period-limit script →
