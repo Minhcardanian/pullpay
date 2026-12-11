@@ -158,7 +158,12 @@ export async function createPullPayFromEnv(env: PullPayEnv): Promise<{
 }> {
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
-  const pullpay = new PullPay({ provider, network, networkId: env.networkId });
+  const pullpay = new PullPay({
+    provider,
+    network,
+    networkId: env.networkId,
+    minChargeWindowMs: env.provider.kind === "yaci" ? 5_000 : undefined,
+  });
   return { pullpay, wallet, provider };
 }
 

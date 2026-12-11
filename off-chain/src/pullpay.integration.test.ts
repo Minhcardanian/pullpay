@@ -75,7 +75,7 @@ const lovelaceAt = async (provider: YaciProvider, address: string) =>
       { network: "preprod", networkId: 0, provider: { kind: "yaci", url: indexerUrl, adminUrl }, mnemonic: [] },
       provider,
     );
-    const pullpay = new PullPay({ provider, network, networkId: 0 });
+    const pullpay = new PullPay({ provider, network, networkId: 0, minChargeWindowMs: 5_000 });
     const send = async (built: BuiltTx, address: string) => {
       await built.sign();
       await built.submit();

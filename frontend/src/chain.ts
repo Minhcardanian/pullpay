@@ -50,7 +50,7 @@ export async function initPullPay(): Promise<PullPay> {
   if (client) return client;
   if (DEVNET_URL) {
     const provider = new YaciProvider(DEVNET_URL, DEVNET_ADMIN_URL);
-    client = new PullPay({ provider, network: await devnetNetwork(provider), networkId: 0 });
+    client = new PullPay({ provider, network: await devnetNetwork(provider), networkId: 0, minChargeWindowMs: 5_000 });
   } else {
     const pk = providerKey();
     if (!pk) throw new Error("No provider key");

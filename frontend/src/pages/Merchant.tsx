@@ -147,7 +147,7 @@ function SubscribersTable({ states, now, profile, limit }: { states: Subscriptio
                   <button
                     className="btn ghost small"
                     disabled={!chargeStatus(st, now).ok}
-                    onClick={() => submitTx(`Collecting ${ada(s.price)}`, () => pullpay().charge(account!.wallet, profile, st, now))}
+                    onClick={() => submitTx(`Collecting ${ada(s.price)}`, () => pullpay().charge(account!.wallet, profile, st))}
                   >
                     Collect
                   </button>
@@ -173,7 +173,7 @@ function CollectAll({ due, now, profile }: { due: SubscriptionState[]; now: numb
       onClick={async () => {
         setBusy(true);
         for (const st of due) {
-          await submitTx(`Collecting ${ada(st.subscription.price)}`, () => pullpay().charge(account!.wallet, profile, st, now));
+          await submitTx(`Collecting ${ada(st.subscription.price)}`, () => pullpay().charge(account!.wallet, profile, st));
         }
         setBusy(false);
       }}

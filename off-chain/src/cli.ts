@@ -12,8 +12,10 @@ import {
   saveMerchant,
   topupOnDevnet,
   waitForTx,
+  waitUntil,
 } from "./node.js";
 import {
+  ChargeWindowTooShort,
   chainTime,
   chargeStatus,
   decodeOffer,
@@ -71,7 +73,12 @@ async function findState(ctx: Awaited<ReturnType<typeof connect>>, walletHash: s
 }
 
 /** Charge every due subscription of `merchant` (or those whose wallet hash starts with `only`). */
-async function chargeDue(ctx: Awaited<ReturnType<typeof connect>>, merchant: MerchantProfile, only?: string) {
+async function chargeDue(
+  ctx: Awaited<ReturnType<typeof connect>>,
+  merchant: MerchantProfile,
+  only?: string,
+  waitForWindow = false,
+) {
   const now = await chainTime(ctx.provider);
   const states = (await ctx.pullpay.states({ merchantKeyHash: merchant.keyHash })).filter(
     (s) => !only || s.subscription.walletHash.startsWith(only),
@@ -85,7 +92,16 @@ async function chargeDue(ctx: Awaited<ReturnType<typeof connect>>, merchant: Mer
       continue;
     }
     try {
-      const tx = await submit(await ctx.pullpay.charge(ctx.wallet, merchant, state, now), ctx);
+      let built: BuiltTx;
+      try {
+        built = await ctx.pullpay.charge(ctx.wallet, merchant, state);
+      } catch (err) {
+        if (!(err instanceof ChargeWindowTooShort) || !waitForWindow) throw err;
+        console.log(`${when(now)} ${id}: period ends too soon, waiting for the next one…`);
+        await waitUntil(ctx.provider, err.retryAt + 2000);
+        built = await ctx.pullpay.charge(ctx.wallet, merchant, state);
+      }
+      const tx = await submit(built, ctx);
       charged += state.subscription.price;
       console.log(`${when(now)} charged ${id}: ${tx}`);
     } catch (err) {
@@ -179,7 +195,7 @@ async function main(): Promise<void> {
     case "charge": {
       const merchant = loadMerchant();
       if (!merchant) throw new Error(`No ${MERCHANT_FILE}; run merchant-init first`);
-      await chargeDue(await connect(), merchant, args[0]);
+      await chargeDue(await connect(), merchant, args[0], true);
       return;
     }
     case "keeper": {

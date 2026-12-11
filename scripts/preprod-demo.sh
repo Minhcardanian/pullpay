@@ -35,7 +35,7 @@ elif awk "BEGIN{exit !($merchant_ada < 100)}"; then
 fi
 
 launch=$(npx tsx src/cli.ts merchant-init "pullpay demo" | tee /dev/stderr | hash)
-npx tsx src/cli.ts offer demo 5 120 60 12 >/dev/null
+npx tsx src/cli.ts offer demo 5 600 60 12 >/dev/null
 out=$(sub subscribe 30 | tee /dev/stderr)
 subscribe=$(echo "$out" | grep Subscribed | hash)
 wallet=$(echo "$out" | grep -oE 'wallet [0-9a-f]{56}' | cut -c8-)

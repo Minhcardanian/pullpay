@@ -493,17 +493,31 @@ export type PullPayInput = {
   /** "preview" | "preprod" | "mainnet", or a devnet's `customNetwork(...)`. */
   network: NetworkInput;
   networkId: NetworkId;
+  /**
+   * Shortest validity window a charge may have; shorter ones would expire
+   * before a block includes them. Default 90 s (public networks).
+   */
+  minChargeWindowMs?: number;
 };
+
+/** Thrown when a charge's window would be too short: retry at `retryAt`. */
+export class ChargeWindowTooShort extends Error {
+  constructor(readonly retryAt: number) {
+    super(`Cannot charge: the billing period ends too soon, retry after ${new Date(retryAt).toISOString()}`);
+  }
+}
 
 export class PullPay {
   readonly provider: PullPayProvider;
   readonly networkId: NetworkId;
   readonly builder: TxBuilder;
+  readonly minChargeWindowMs: number;
 
   constructor(input: PullPayInput) {
     this.provider = input.provider;
     this.networkId = input.networkId;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
+    this.minChargeWindowMs = input.minChargeWindowMs ?? 90_000;
   }
 
   /** The payment key hash behind a payer's change address. */
@@ -566,7 +580,8 @@ export class PullPay {
 
   /**
    * Pull one period's payment from a subscription wallet to the merchant's
-   * payout address. `now` defaults to the chain's latest block time.
+   * payout address. `now` (the validity start) defaults to the latest block
+   * time or the clock minus 30 s, whichever is later.
    */
   async charge(
     merchantWallet: TxWallet,
@@ -577,7 +592,9 @@ export class PullPay {
     const s = state.subscription;
     if (s.merchantKeyHash !== profile.keyHash) throw new Error("This subscription belongs to another merchant");
     if (s.payoutAddress !== profile.payoutAddress) throw new Error("This subscription pays another address");
-    const from = Math.floor((now ?? (await chainTime(this.provider))) / 1000) * 1000;
+    // The last block can lag the clock by a minute on public networks; the
+    // including block comes later still, so either bound is safe.
+    const from = Math.floor((now ?? Math.max(await chainTime(this.provider), Date.now() - 30_000)) / 1000) * 1000;
     const status = chargeStatus(state, from);
     if (!status.ok) throw new Error(`Cannot charge: ${status.reason}`);
     const walletUtxo = state.walletUtxo!;
@@ -588,6 +605,10 @@ export class PullPay {
     // The validity window must sit inside one billing period and inside the
     // mandate; the period-limit script charges the period of its lower bound.
     const until = Math.min(from + CHARGE_TTL_MS, status.period, s.endsAt);
+    if (until - from < this.minChargeWindowMs) {
+      if (until === s.endsAt) throw new Error("Cannot charge: the mandate ends too soon");
+      throw new ChargeWindowTooShort(status.period);
+    }
     const scripts = spenderScripts(s);
     const accSpend = state.chargedPeriod === status.period ? state.chargedInPeriod + s.price : s.price;
 
