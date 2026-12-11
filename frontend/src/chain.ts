@@ -143,19 +143,50 @@ export function saveMerchant(profile: MerchantProfile | null): void {
   else localStorage.removeItem(PROFILE_KEY);
 }
 
+const toBase64Url = (text: string) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64Url = (payload: string) =>
+  new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+
 export function checkoutLink(offer: Offer): string {
-  const payload = btoa(encodeOffer(offer)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `${location.origin}${location.pathname}#offer=${payload}`;
+  return `${location.origin}${location.pathname}#/checkout/${toBase64Url(encodeOffer(offer))}`;
 }
 
-export function offerFromHash(): Offer | null {
-  const match = location.hash.match(/offer=([A-Za-z0-9_-]+)/);
-  if (!match) return null;
+/** The offer in a checkout payload (also accepts the legacy `offer=` form). */
+export function decodeCheckout(payload: string): Offer | null {
   try {
-    return decodeOffer(atob(match[1]!.replace(/-/g, "+").replace(/_/g, "/")));
+    return decodeOffer(fromBase64Url(payload.replace(/^offer=/, "")));
   } catch {
     return null;
   }
+}
+
+/** Plans a merchant created in this browser, newest first. */
+export type SavedPlan = { offer: Offer; link: string; createdAt: number };
+const PLANS_KEY = "pullpay.plans";
+
+export function savedPlans(merchantKeyHash: string): SavedPlan[] {
+  const all = JSON.parse(localStorage.getItem(PLANS_KEY) ?? "[]") as { offer: string; link: string; createdAt: number }[];
+  return all
+    .map((p) => ({ ...p, offer: decodeOffer(p.offer) }))
+    .filter((p) => p.offer.merchantKeyHash === merchantKeyHash);
+}
+
+export function savePlan(offer: Offer): SavedPlan {
+  const plan = { offer: encodeOffer(offer), link: checkoutLink(offer), createdAt: Date.now() };
+  const all = JSON.parse(localStorage.getItem(PLANS_KEY) ?? "[]");
+  localStorage.setItem(PLANS_KEY, JSON.stringify([plan, ...all]));
+  return { ...plan, offer };
+}
+
+/** Merchant display names the subscriber saw at checkout, by wallet hash. */
+const LABELS_KEY = "pullpay.labels";
+export function merchantLabel(walletHash: string): string | undefined {
+  return (JSON.parse(localStorage.getItem(LABELS_KEY) ?? "{}") as Record<string, string>)[walletHash];
+}
+export function saveMerchantLabel(walletHash: string, name: string): void {
+  const all = JSON.parse(localStorage.getItem(LABELS_KEY) ?? "{}");
+  localStorage.setItem(LABELS_KEY, JSON.stringify({ ...all, [walletHash]: name }));
 }
 
 export const explorerTx = (hash: string) =>

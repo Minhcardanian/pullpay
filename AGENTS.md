@@ -42,7 +42,9 @@ pullpay/
 │   ├── cli.ts                   merchant / subscriber CLI
 │   └── *.test.ts                unit tests; *.integration.test.ts runs on the devnet
 ├── frontend/
-│   ├── src/                     App.tsx (pages), chain.ts (provider, wallets), format.ts
+│   ├── src/pages/               Home (product site), Checkout, Portal (customers), Merchant (dashboard)
+│   ├── src/                     App.tsx (shell, routes), router.ts, session.tsx (chain, wallet, tx toasts),
+│   │                            ui.tsx (shared components), subs.ts (status helpers), chain.ts, format.ts
 │   └── e2e/                     browser end-to-end (Playwright, burner wallets on the devnet)
 ├── devnet/                      Yaci DevKit lifecycle and smoke test
 ├── scripts/preprod-demo.sh      the whole flow on preprod, recorded into docs/preprod.md
@@ -55,7 +57,7 @@ pullpay/
 - **Comments**: comment intent, invariants and security reasoning only. Never narrate what the next
   line does. A public function gets at most a short doc comment. Delete comments that restate the code.
 - **One home per concern**: on-chain rules live in `on-chain/lib/pullpay/` and their validators
-  are thin wrappers. Transaction building lives only in `off-chain/src/pullpay.ts`. The CLI and
+  are thin wrappers. In the frontend, every transaction goes through `submitTx` (session.tsx). Transaction building lives only in `off-chain/src/pullpay.ts`. The CLI and
   frontend call the SDK and never assemble transactions themselves.
 - **Browser safety**: `pullpay.ts` and `blueprint.ts` must not import Node modules. Node-only code
   goes in `node.ts`.
