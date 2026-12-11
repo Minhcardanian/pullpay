@@ -108,8 +108,9 @@ PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile cancel <walletHash>
 subscription. Each subscription therefore has its own script hashes, derived from the notice (see
 `spenderScripts` in the SDK).
 
-Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md). `just preprod-demo` runs
-the whole flow there and records them.
+**Live on preprod:** a merchant launch, a subscription and two recurring 5 ADA pulls are recorded in
+[`docs/preprod.md`](docs/preprod.md), with explorer links. `just preprod-demo` runs the whole flow
+again.
 
 ## Tests
 
