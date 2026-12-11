@@ -384,6 +384,22 @@ export function periodStateFromCbor(
 }
 
 /**
+ * Whether a wallet datum (CBOR hex) delegates to exactly the subscription's
+ * spender scripts and no depositors: only then does the wallet enforce the
+ * terms its notice states.
+ */
+export function walletEnforces(cbor: string, scripts: SpenderScripts): boolean {
+  try {
+    const [spenders, depositors] = fieldsOf(deserializeDatum<JsonData>(cbor), 2);
+    const keys = (spenders?.map ?? []).map((e) => e.k.bytes).sort();
+    const expected = allSpenders(scripts).map(hashOf).sort();
+    return (depositors?.map ?? []).length === 0 && JSON.stringify(keys) === JSON.stringify(expected);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Check that a subscription is what it claims to be: its wallet hash is the
  * one its seed, settings and subscriber derive. A notice that fails this
  * points at a wallet that does not enforce the terms it states.
@@ -750,8 +766,12 @@ export class PullPay {
     if (walletUtxo) inlineOnly(walletUtxo);
     let chargedPeriod = 0;
     let chargedInPeriod = 0n;
-    if (walletUtxo?.output.plutusData) {
-      const st = periodStateFromCbor(walletUtxo.output.plutusData, hashOf(spenderScripts(subscription).periodLimit));
+    if (walletUtxo) {
+      const scripts = spenderScripts(subscription);
+      if (!walletUtxo.output.plutusData || !walletEnforces(walletUtxo.output.plutusData, scripts)) {
+        throw new Error(`Wallet ${subscription.walletHash} does not enforce its notice's terms`);
+      }
+      const st = periodStateFromCbor(walletUtxo.output.plutusData, hashOf(scripts.periodLimit));
       chargedPeriod = st.period;
       chargedInPeriod = st.accSpend;
     }
@@ -786,7 +806,9 @@ export class PullPay {
   /** States of every subscription matching `filter`. */
   async states(filter: { merchantKeyHash?: string; subscriberKeyHash?: string }): Promise<SubscriptionState[]> {
     const list = await this.listSubscriptions(filter);
-    return Promise.all(list.map((n) => this.state(n.subscription, n.noticeUtxo)));
+    const settled = await Promise.allSettled(list.map((n) => this.state(n.subscription, n.noticeUtxo)));
+    // A forged or broken notice must not hide the others.
+    return settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   }
 }
 

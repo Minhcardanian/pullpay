@@ -18,6 +18,7 @@ import {
   subscriptionWalletScript,
   verifySubscription,
   walletDatum,
+  walletEnforces,
 } from "./pullpay.js";
 import { walletDatumToData } from "@contracts-library/meshjs";
 
@@ -141,6 +142,16 @@ describe.skipIf(!hasBundledBlueprint())("on-chain encodings", () => {
       period: 11 * HOUR,
       accSpend: 5_000_000n,
     });
+  });
+
+  it("accepts only wallets that delegate to exactly the subscription's scripts", () => {
+    const scripts = spenderScripts(subscription());
+    const good = walletDatum(scripts, { period: 0, accSpend: 0n });
+    const enc = (d: typeof good) => serializeData(walletDatumToData(d), "Mesh");
+    expect(walletEnforces(enc(good), scripts)).toBe(true);
+    expect(walletEnforces(enc({ ...good, spenders: good.spenders.slice(1) }), scripts)).toBe(false);
+    expect(walletEnforces(enc({ ...good, depositors: [{ scriptHash: KEY("f"), data: 0 }] }), scripts)).toBe(false);
+    expect(walletEnforces(serializeData(mConStr0([]), "Mesh"), scripts)).toBe(false);
   });
 
   it("rejects datums that are not notices", () => {

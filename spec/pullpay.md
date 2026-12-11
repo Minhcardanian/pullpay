@@ -68,7 +68,7 @@ SubscriptionNotice {
 4. Nothing can be pulled before `starts_at` (the trial) or after `ends_at` (expiry).
 5. Only `S` can cancel. Cancelling returns the whole balance, the script deposits and the notice's ADA.
 6. The merchant cannot change the terms of an existing subscription. Every term is a script parameter, and changing a parameter changes the script hash the wallet datum names.
-7. Merchants learn about subscriptions only through notices. A notice is untrusted: off-chain code re-derives the wallet hash from the notice and ignores notices that don't match.
+7. Merchants learn about subscriptions only through notices. A notice is untrusted: off-chain code re-derives the wallet hash from the notice and checks that the wallet delegates to exactly the expected spender scripts, with no depositors. Notices that fail either check are skipped, and one bad notice never hides the others.
 
 ## Known limits
 
