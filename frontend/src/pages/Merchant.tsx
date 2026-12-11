@@ -5,8 +5,8 @@ import { IS_DEVNET, providerLabel, pullpay, saveMerchant, savedMerchant, savedPl
 import { ada, duration, short, toLovelace } from "../format";
 import { href, type Route } from "../router";
 import { errorText, useSession } from "../session";
-import { periodsCovered, periodsLeft, statusOf, useSubscriptions } from "../subs";
-import { ChainGate, CopyButton, Pill, ProviderForm, WalletGate } from "../ui";
+import { type Payment, periodsCovered, periodsLeft, statusOf, useHistories, useSubscriptions } from "../subs";
+import { Activity, ChainGate, CopyButton, Pill, ProviderForm, WalletGate } from "../ui";
 
 type Section = Extract<Route, { page: "merchant" }>["section"];
 
@@ -183,7 +183,18 @@ function CollectAll({ due, now, profile }: { due: SubscriptionState[]; now: numb
   );
 }
 
-function Overview({ states, now, profile }: { states: SubscriptionState[]; now: number; profile: MerchantProfile }) {
+function Overview({
+  states,
+  now,
+  profile,
+  payments,
+}: {
+  states: SubscriptionState[];
+  now: number;
+  profile: MerchantProfile;
+  payments: Payment[];
+}) {
+  const collected = payments.reduce((sum, p) => sum + p.amount, 0n);
   const active = states.filter((s) => s.walletUtxo && now < s.subscription.endsAt);
   const due = states.filter((s) => chargeStatus(s, now).ok);
   const committed = active.reduce((sum, st) => sum + st.subscription.price * BigInt(periodsLeft(st, now)), 0n);
@@ -207,6 +218,10 @@ function Overview({ states, now, profile }: { states: SubscriptionState[]; now: 
           <b>{ada(due.reduce((sum, st) => sum + st.subscription.price, 0n))}</b>
         </div>
         <div className="kpi">
+          <small>Collected to date</small>
+          <b data-testid="kpi-collected">{ada(collected)}</b>
+        </div>
+        <div className="kpi">
           <small>Committed by mandates</small>
           <b>{ada(committed)}</b>
         </div>
@@ -215,12 +230,28 @@ function Overview({ states, now, profile }: { states: SubscriptionState[]; now: 
           <b>{ada(held)}</b>
         </div>
       </div>
-      <div className="panel">
-        <div className="panel-head">
-          <h3>Recent subscribers</h3>
-          <a href={href("merchant/subscribers")}>View all →</a>
+      <div className="overview-grid">
+        <div className="panel">
+          <div className="panel-head">
+            <h3>Recent subscribers</h3>
+            <a href={href("merchant/subscribers")}>View all →</a>
+          </div>
+          <SubscribersTable states={states} now={now} profile={profile} limit={5} />
         </div>
-        <SubscribersTable states={states} now={now} profile={profile} limit={5} />
+        <div className="panel">
+          <div className="panel-head">
+            <h3>Recent payments</h3>
+          </div>
+          {payments.length === 0 ? (
+            <p className="muted small">Collected payments show up here.</p>
+          ) : (
+            <Activity
+              entries={payments.slice(0, 8)}
+              perspective="merchant"
+              label={(p) => `${p.planId ?? "Payment"} · ${short((p as Payment).walletHash)}`}
+            />
+          )}
+        </div>
       </div>
     </>
   );
@@ -386,6 +417,7 @@ function Settings({ profile, onReset }: { profile: MerchantProfile; onReset: () 
 
 function Dashboard({ section, profile, onReset }: { section: Section; profile: MerchantProfile; onReset: () => void }) {
   const { states, now, error } = useSubscriptions({ merchantKeyHash: profile.keyHash });
+  const { payments } = useHistories(states);
   const due = (states ?? []).filter((s) => chargeStatus(s, now).ok).length;
   const nav: { id: Section; label: string; badge?: number }[] = [
     { id: "overview", label: "Overview" },
@@ -436,7 +468,7 @@ function Dashboard({ section, profile, onReset }: { section: Section; profile: M
             </div>
           </>
         ) : (
-          <Overview states={states} now={now} profile={profile} />
+          <Overview states={states} now={now} profile={profile} payments={payments} />
         )}
       </main>
     </div>

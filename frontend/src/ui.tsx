@@ -1,7 +1,9 @@
 import { type ReactNode, useState } from "react";
 
 import { installedWallets, IS_DEVNET, NETWORK, type ProviderKey, providerKey } from "./chain";
-import { short } from "./format";
+import type { HistoryEntry } from "pullpay-off-chain";
+
+import { ada, date, short } from "./format";
 import { errorText, explorerTx, useSession } from "./session";
 
 export function Logo() {
@@ -168,7 +170,6 @@ export function ChainGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Asks for a wallet before showing wallet-specific content. */
 export function WalletGate({ title, children }: { title: string; children: ReactNode }) {
   const { account, openConnect } = useSession();
   if (account) return <>{children}</>;
@@ -207,6 +208,45 @@ export function Toasts() {
         </div>
       ))}
     </div>
+  );
+}
+
+const ACTIVITY_LABEL = {
+  customer: { opened: "Subscribed", charge: "Payment collected", "top-up": "Top up", closed: "Cancelled, refunded" },
+  merchant: { opened: "New subscription", charge: "Payment received", "top-up": "Customer top up", closed: "Cancelled" },
+} as const;
+
+/** A list of wallet events with explorer links, newest first. */
+export function Activity({
+  entries,
+  perspective,
+  label,
+}: {
+  entries: (HistoryEntry & { planId?: string })[];
+  perspective: "customer" | "merchant";
+  label?: (e: HistoryEntry & { planId?: string }) => string;
+}) {
+  return (
+    <ul className="activity">
+      {entries.map((e) => (
+        <li key={e.txHash} data-testid={`activity-${e.kind}`}>
+          <span className={`activity-dot ${e.kind}`} />
+          <div>
+            <b>{label ? label(e) : ACTIVITY_LABEL[perspective][e.kind]}</b>
+            <small>
+              {date(e.time)} ·{" "}
+              <a href={explorerTx(e.txHash)} target="_blank" rel="noreferrer">
+                {short(e.txHash)}
+              </a>
+            </small>
+          </div>
+          <span className={`activity-amount ${e.kind}`}>
+            {e.kind === "charge" ? (perspective === "merchant" ? "+" : "-") : ""}
+            {ada(e.amount)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,21 +1,16 @@
 import { useState } from "react";
-import type { SubscriptionState } from "pullpay-off-chain";
+import type { HistoryEntry, SubscriptionState } from "pullpay-off-chain";
 
 import { merchantLabel, pullpay } from "../chain";
-import { ada, date, duration, short, toLovelace } from "../format";
+import { ada, date, duration, parseLovelace, short } from "../format";
 import { useSession } from "../session";
-import { periodsCovered, periodsLeft, statusOf, useSubscriptions } from "../subs";
-import { ChainGate, Confirm, Modal, Pill, WalletGate } from "../ui";
+import { periodsCovered, periodsLeft, statusOf, useHistories, useSubscriptions } from "../subs";
+import { Activity, ChainGate, Confirm, Modal, Pill, WalletGate } from "../ui";
 
 function TopUp({ state, onClose }: { state: SubscriptionState; onClose: () => void }) {
   const { account, submitTx } = useSession();
   const [amount, setAmount] = useState((Number(state.subscription.price * 3n) / 1e6).toString());
-  let lovelace = 0n;
-  try {
-    lovelace = toLovelace(amount);
-  } catch {
-    // invalid input keeps the button disabled
-  }
+  const lovelace = parseLovelace(amount);
   return (
     <Modal title="Top up subscription" onClose={onClose}>
       <div className="field">
@@ -45,7 +40,7 @@ function TopUp({ state, onClose }: { state: SubscriptionState; onClose: () => vo
   );
 }
 
-function SubscriptionCard({ state, now }: { state: SubscriptionState; now: number }) {
+function SubscriptionCard({ state, now, history }: { state: SubscriptionState; now: number; history?: HistoryEntry[] }) {
   const { account, submitTx } = useSession();
   const [topUp, setTopUp] = useState(false);
   const [cancel, setCancel] = useState(false);
@@ -94,6 +89,12 @@ function SubscriptionCard({ state, now }: { state: SubscriptionState; now: numbe
         </div>
         <span>{date(s.endsAt)}</span>
       </div>
+      {history && history.length > 0 && (
+        <details className="activity-toggle">
+          <summary>Activity ({history.length})</summary>
+          <Activity entries={[...history].reverse()} perspective="customer" />
+        </details>
+      )}
       <div className="sub-actions">
         <button className="btn ghost" disabled={!state.walletUtxo} onClick={() => setTopUp(true)}>
           Top up
@@ -125,6 +126,7 @@ function SubscriptionCard({ state, now }: { state: SubscriptionState; now: numbe
 function PortalBody() {
   const { account } = useSession();
   const { states, now, error } = useSubscriptions(account ? { subscriberKeyHash: account.keyHash } : null);
+  const { histories } = useHistories(states);
   const total = (states ?? []).reduce((sum, s) => sum + s.balance, 0n);
   return (
     <>
@@ -151,7 +153,7 @@ function PortalBody() {
       ) : (
         <div className="sub-grid">
           {states.map((st) => (
-            <SubscriptionCard key={st.subscription.walletHash} state={st} now={now} />
+            <SubscriptionCard key={st.subscription.walletHash} state={st} now={now} history={histories[st.subscription.walletHash]} />
           ))}
         </div>
       )}

@@ -44,6 +44,11 @@ try {
   const merchant = await session("merchant");
   await merchant.goto(APP_URL);
   await shot(merchant, "1-home");
+  if (SHOTS) {
+    const mobile = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await mobile.goto(APP_URL);
+    await mobile.screenshot({ path: `${SHOTS}/1b-home-mobile.png`, fullPage: true });
+  }
   await merchant.goto(`${APP_URL}#/merchant`);
   await connect(merchant, ".center-card >> text=Connect wallet");
   await merchant.click("[data-testid=launch-merchant]");
@@ -75,6 +80,11 @@ try {
   await shot(merchant, "6-subscribers");
 
   await waitText(customer, "[data-testid=balance]", "₳ 12");
+  await customer.click("summary:has-text('Activity')");
+  await customer.locator("[data-testid=activity-charge]").first().waitFor({ timeout: 90_000 });
+  await merchant.click("[data-testid=nav-overview]");
+  await waitText(merchant, "[data-testid=kpi-collected]", "₳ 5");
+  await shot(merchant, "6b-overview-collected");
   await customer.click("text=Top up");
   await customer.click("[data-testid=confirm-topup]");
   await confirmed(customer, "Topping up");

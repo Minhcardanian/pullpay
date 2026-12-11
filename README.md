@@ -45,7 +45,7 @@ subscriber ─cancel─▶ Close: NFT burned, scripts unregistered, balance + de
 | `subscription_registry`: notices merchants list | [`on-chain/validators/subscription_registry.ak`](on-chain/validators/subscription_registry.ak) |
 | SDK: derive scripts, build every transaction, read state | [`off-chain/src/pullpay.ts`](off-chain/src/pullpay.ts) |
 | CLI and keeper (scheduled collection) | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
-| Web app: checkout, my subscriptions, merchant dashboard | [`frontend/`](frontend/) |
+| Web app: product site, hosted checkout, customer portal with payment history, merchant dashboard | [`frontend/`](frontend/) |
 | Specification and invariants | [`spec/pullpay.md`](spec/pullpay.md) |
 
 The project was scaffolded with `cardano-init -n pullpay --contracts-library -d yaci` (the first
@@ -126,6 +126,10 @@ again.
   `mandate_terms` → charge → second charge in the same period rejected by the period-limit script →
   top up → cancel with full refund, token included. Each attack is asserted against the hash of the
   script that must reject it.
+
+Code hygiene: `just slop` fails on em or en dashes and runs the
+[unslop](https://www.npmjs.com/package/unslop) code scan (dead code, clones, empty catch blocks).
+Both run in CI.
 
 ## Business model
 

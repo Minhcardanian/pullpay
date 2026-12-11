@@ -280,3 +280,51 @@ textarea { min-height: 110px; width: 100%; font-family: ui-monospace, monospace;
   .sidebar nav { flex-direction: row; overflow-x: auto; }
   .sub-grid { grid-template-columns: 1fr; }
 }
+
+/* activity */
+.activity { list-style: none; margin: 8px 0 0; padding: 0; }
+.activity li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--subtle); }
+.activity li:last-child { border-bottom: none; }
+.activity b { display: block; font-size: 14px; font-weight: 600; }
+.activity small { color: var(--faint); font-size: 12.5px; }
+.activity-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+.activity-dot.charge { background: var(--brand); }
+.activity-dot.opened, .activity-dot.top-up { background: var(--green); }
+.activity-dot.closed { background: var(--red); }
+.activity-amount { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; }
+.activity-toggle { margin-top: 16px; border-top: 1px solid var(--subtle); padding-top: 12px; }
+.activity-toggle summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.overview-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+.overview-grid .panel { margin-bottom: 0; }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+/* proof strip */
+.proof { max-width: 1180px; margin: 0 auto 8px; padding: 0 24px; }
+.proof-inner { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 20px; box-shadow: var(--shadow); font-size: 14px; }
+.proof-inner b { color: var(--text); }
+.proof-inner .live { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--green); }
+.proof-inner .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
+.proof-inner a { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12.5px; }
+@media (max-width: 640px) {
+  .topbar-inner { padding: 10px 16px; gap: 12px; }
+  .hero { padding: 40px 16px 48px; gap: 40px; }
+  .hero h1 { font-size: 34px; }
+  .lead { font-size: 16.5px; }
+  .hero-cta .btn { width: 100%; }
+  .mock-checkout { transform: none; }
+  .mock-chip { position: static; margin-top: 12px; display: inline-flex; }
+  .section { padding: 48px 16px; }
+  .section-title, .cta-band h2, .split h2 { font-size: 26px; }
+  .steps, .grid4, .pricing, .kpis, .sub-stats { grid-template-columns: 1fr; }
+  .code { font-size: 11.5px; padding: 18px; }
+  .proof { padding: 0 16px; }
+  .footer-inner { grid-template-columns: 1fr; }
+  .footer-links { flex-wrap: wrap; gap: 14px; }
+  .page { padding: 28px 16px 60px; }
+  .page-head { flex-direction: column; align-items: flex-start; }
+  .head-stat { text-align: left; }
+  .card { padding: 22px; }
+  .checkout-price { font-size: 34px; }
+  .sub-actions { flex-wrap: wrap; }
+}
+.hero > *, .split > *, .checkout > *, .dash > *, .overview-grid > * { min-width: 0; }

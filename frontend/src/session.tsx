@@ -117,7 +117,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       update(id, { kind: "error", detail: errorText(e) });
       return null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

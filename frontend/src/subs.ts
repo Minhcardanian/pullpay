@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { chainTime, chargeStatus, type SubscriptionState, WALLET_RESERVE_LOVELACE } from "pullpay-off-chain";
+import {
+  chainTime,
+  chargeStatus,
+  type HistoryEntry,
+  type SubscriptionState,
+  WALLET_RESERVE_LOVELACE,
+} from "pullpay-off-chain";
 
 import { pullpay } from "./chain";
 import { date } from "./format";
@@ -38,6 +44,35 @@ export function periodsLeft(state: SubscriptionState, now: number): number {
   return Math.ceil((s.endsAt - Math.max(now, s.startsAt)) / s.intervalMs);
 }
 
+export type Payment = HistoryEntry & { walletHash: string; planId: string };
+
+/** Histories of `states`, refetched when they change; failures leave a subscription out. */
+export function useHistories(states: SubscriptionState[] | null) {
+  const [histories, setHistories] = useState<Record<string, HistoryEntry[]>>({});
+  const key = (states ?? []).map((s) => `${s.subscription.walletHash}:${s.balance}`).join(",");
+  useEffect(() => {
+    if (!states) return;
+    let live = true;
+    Promise.all(
+      states.map(async (s) => [s.subscription.walletHash, await pullpay().history(s).catch(() => null)] as const),
+    ).then((pairs) => {
+      const found = pairs.filter((p): p is readonly [string, HistoryEntry[]] => p[1] !== null);
+      if (live) setHistories(Object.fromEntries(found));
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  const payments: Payment[] = (states ?? [])
+    .flatMap((s) =>
+      (histories[s.subscription.walletHash] ?? [])
+        .filter((h) => h.kind === "charge")
+        .map((h) => ({ ...h, walletHash: s.subscription.walletHash, planId: s.subscription.planId })),
+    )
+    .sort((a, b) => b.time - a.time);
+  return { histories, payments };
+}
+
 /** Live subscription states for a filter, refreshed on confirmations and every 20 s. */
 export function useSubscriptions(filter: { merchantKeyHash?: string; subscriberKeyHash?: string } | null) {
   const { revision } = useSession();
@@ -56,7 +91,6 @@ export function useSubscriptions(filter: { merchantKeyHash?: string; subscriberK
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   useEffect(() => {

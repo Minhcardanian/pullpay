@@ -1,5 +1,12 @@
 import { href } from "../router";
 
+/** The recorded preprod run (docs/preprod.md). */
+const PREPROD_TXS = [
+  { label: "subscribe", hash: "146ac8b8df08783187d07917d78264ccad10c66e016b04191880fe18846de2fc" },
+  { label: "charge 1", hash: "3f23c0a3789e7a48ca566cd0a95b7161e19246a64a2ea61b5e38a99f742ad33c" },
+  { label: "charge 2", hash: "19b74f4cbcc6b23ee1710285e8e7d1b0e5eb0bffaa853daed66f660d469a28dc" },
+];
+
 const STEPS = [
   { n: "1", title: "Create a plan", body: "Set a price, a billing period, a free trial and how long the mandate lasts. Share the checkout link anywhere." },
   { n: "2", title: "Customer authorizes once", body: "They fund a smart wallet that stays theirs. One signature sets up the whole mandate." },
@@ -84,6 +91,18 @@ export function Home() {
           <div className="mock-chip">
             <span className="dot" /> ₳ 15 collected · next on Jan 1
           </div>
+        </div>
+      </section>
+
+      <section className="proof">
+        <div className="proof-inner">
+          <span className="live">Live on Cardano preprod</span>
+          <span className="muted">A real subscription, billed twice:</span>
+          {PREPROD_TXS.map((t) => (
+            <a key={t.hash} href={`https://preprod.cardanoscan.io/transaction/${t.hash}`} target="_blank" rel="noreferrer">
+              {t.label} {t.hash.slice(0, 8)}…
+            </a>
+          ))}
         </div>
       </section>
 

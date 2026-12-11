@@ -2,7 +2,7 @@ import { useState } from "react";
 import { type Subscription, WALLET_RESERVE_LOVELACE } from "pullpay-off-chain";
 
 import { decodeCheckout, pullpay, saveMerchantLabel } from "../chain";
-import { ada, date, duration, short, toLovelace } from "../format";
+import { ada, date, duration, parseLovelace, short } from "../format";
 import { href } from "../router";
 import { useSession } from "../session";
 import { ChainGate } from "../ui";
@@ -28,14 +28,8 @@ export function Checkout({ payload }: { payload: string }) {
     );
   }
   const p = offer.plan;
-  const deposit = (() => {
-    if (periods !== "custom") return p.price * BigInt(Math.min(periods, p.periods)) + WALLET_RESERVE_LOVELACE;
-    try {
-      return toLovelace(custom);
-    } catch {
-      return 0n;
-    }
-  })();
+  const deposit =
+    periods === "custom" ? parseLovelace(custom) : p.price * BigInt(Math.min(periods, p.periods)) + WALLET_RESERVE_LOVELACE;
   const covers = deposit > WALLET_RESERVE_LOVELACE ? (deposit - WALLET_RESERVE_LOVELACE) / p.price : 0n;
 
   const subscribe = async () => {

@@ -54,7 +54,6 @@ import { appliedScript } from "./blueprint.js";
 // scripts: lovelace_spending_period_limit and full_recipient_allow_list
 // (library) and mandate_terms (pullpay). See spec/pullpay.md. Browser-safe.
 
-/** Network id of the addresses this library derives: 0 for test networks. */
 export type NetworkId = 0 | 1;
 
 /** Hex asset name of every subscription wallet's NFT ("pullpay"). */
@@ -72,17 +71,13 @@ export const WALLET_RESERVE_LOVELACE = 2_000_000n;
 /** Longest validity window of a charge transaction. */
 export const CHARGE_TTL_MS = 10 * 60 * 1000;
 
-/** Where the library reads the chain and sends transactions. */
 export type PullPayProvider = IFetcher & ISubmitter;
-
-// ------------------------------------------------------------------ types
 
 /**
  * Everything that pins a merchant's Settings instance (the wallet config every
  * subscription reads). Public data: safe to share and commit.
  */
 export type MerchantProfile = {
-  /** Display name shown on the checkout page. */
   name: string;
   /** Payment key hash of the merchant: the only wallet member. */
   keyHash: string;
@@ -92,11 +87,9 @@ export type MerchantProfile = {
   settingsSeed: { txHash: string; outputIndex: number };
 };
 
-/** A billing plan a merchant offers. */
 export type Plan = {
   /** Short identifier, e.g. "pro-monthly" (stored on-chain, UTF-8). */
   id: string;
-  /** Lovelace pulled per period. */
   price: bigint;
   /** Billing period length in ms (a whole number of seconds). */
   intervalMs: number;
@@ -106,7 +99,6 @@ export type Plan = {
   periods: number;
 };
 
-/** What a subscriber needs to sign up: who to pay and on what terms. */
 export type Offer = {
   merchantName: string;
   merchantKeyHash: string;
@@ -133,7 +125,6 @@ export type Subscription = {
   endsAt: number;
 };
 
-/** The delegated spender scripts of one subscription wallet. */
 export type SpenderScripts = {
   periodLimit: PlutusScript;
   allowList: PlutusScript;
@@ -145,27 +136,34 @@ export function allSpenders(scripts: SpenderScripts): PlutusScript[] {
   return [scripts.periodLimit, scripts.allowList, scripts.mandate];
 }
 
-/** A subscription's live on-chain state. */
 export type SubscriptionState = {
   subscription: Subscription;
   /** The wallet UTxO, or null once the wallet has been closed. */
   walletUtxo: UTxO | null;
   /** The notice UTxO, or null once reclaimed. */
   noticeUtxo: UTxO | null;
-  /** Lovelace in the wallet. */
   balance: bigint;
   /** End (POSIX ms) of the last charged period; 0 = never charged. */
   chargedPeriod: number;
-  /** Lovelace charged in that period. */
   chargedInPeriod: bigint;
+};
+
+/** One event in a subscription wallet's life, newest last. */
+export type HistoryEntry = {
+  txHash: string;
+  /** POSIX ms of the block. */
+  time: number;
+  kind: "opened" | "charge" | "top-up" | "closed";
+  /** Lovelace moved: deposited, pulled, added or refunded. */
+  amount: bigint;
+  /** Wallet balance after the transaction (0 once closed). */
+  balanceAfter: bigint;
 };
 
 /** Whether a subscription can be charged at `now`, and if not, why. */
 export type ChargeStatus =
   | { ok: true; period: number }
   | { ok: false; reason: "trial" | "expired" | "already-charged" | "insufficient-funds" | "closed"; retryAt?: number };
-
-// --------------------------------------------------------------- encoding
 
 /** The plan's Settings parameters: proposals and applies need the merchant. */
 export function merchantSettingsParams(profile: MerchantProfile): SettingsParams {
@@ -233,7 +231,6 @@ export function decodeOffer(json: string): Offer {
   return offer;
 }
 
-/** The smart-wallet script of a subscription. */
 export function subscriptionWalletScript(
   s: Pick<Subscription, "walletSeed" | "settingsPolicy" | "subscriberKeyHash">,
 ): PlutusScript {
@@ -254,7 +251,6 @@ export function subscriptionWalletAddress(s: Subscription, networkId: NetworkId,
   return serializePlutusScript(subscriptionWalletScript(s), stakeKeyHash, networkId).address;
 }
 
-/** The pullpay `mandate_terms` spender script for one wallet. */
 export function mandateTermsScript(walletHash: string, startsAt: number, endsAt: number): PlutusScript {
   return appliedScript("mandate_terms.withdraw", [
     credentialToData({ kind: "script", hash: walletHash }),
@@ -264,7 +260,6 @@ export function mandateTermsScript(walletHash: string, startsAt: number, endsAt:
   ]);
 }
 
-/** The spender scripts that enforce a subscription's terms. */
 export function spenderScripts(s: Subscription): SpenderScripts {
   const wallet = { kind: "script", hash: s.walletHash } as const;
   return {
@@ -303,7 +298,6 @@ export function walletDatum(
   };
 }
 
-/** The `subscription_registry` script (unparameterised). */
 export function registryScript(): PlutusScript {
   return appliedScript("subscription_registry.spend");
 }
@@ -312,7 +306,6 @@ export function registryAddress(networkId: NetworkId): string {
   return serializePlutusScript(registryScript(), undefined, networkId).address;
 }
 
-/** A subscription as the on-chain `SubscriptionNotice` datum. */
 export function noticeToData(s: Subscription): Data {
   return mConStr0([
     s.subscriberKeyHash,
@@ -359,7 +352,6 @@ export function noticeFromCbor(cbor: string, networkId: NetworkId): Subscription
     subscriberKeyHash: bytesOf(f[0]),
     merchantKeyHash: bytesOf(f[1]),
     settingsPolicy: bytesOf(f[2]),
-    // biome-ignore lint/suspicious/noExplicitAny: Mesh's address JSON type
     payoutAddress: serializeAddressObj(f[3] as any, networkId),
     walletSeed: { txHash: bytesOf(seed[0]), outputIndex: Number(intOf(seed[1])) },
     walletHash: bytesOf(f[5]),
@@ -412,8 +404,6 @@ export function verifySubscription(s: Subscription): boolean {
   }
 }
 
-// ------------------------------------------------------------------ time
-
 /** End of the `[start, end)` billing period containing `time`. */
 export function periodEnd(time: number, intervalMs: number): number {
   return (Math.floor(time / intervalMs) + 1) * intervalMs;
@@ -443,15 +433,9 @@ export function chargeStatus(state: SubscriptionState, now: number): ChargeStatu
 
 /** The chain's "now": the latest block's time, in POSIX ms. */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  if (fetcher.fetchLatestBlock) {
-    try {
-      return Number((await fetcher.fetchLatestBlock()).time) * 1000;
-    } catch {
-      // fall back to the Blockfrost-style endpoint
-    }
-  }
-  const block = await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
+  const latest = await fetcher.fetchLatestBlock?.().catch(() => undefined);
+  const time = latest?.time ?? (await fetcher.get("blocks/latest")).time;
+  return Number(time) * 1000;
 }
 
 /**
@@ -460,17 +444,11 @@ export async function chainTime(fetcher: IFetcher): Promise<number> {
  * slots), and its start from the latest block's time and slot.
  */
 export async function devnetNetwork(fetcher: IFetcher): Promise<NetworkInput> {
-  let slotLengthMs = 1000;
-  let epochLength = 432000;
-  let magic: number | undefined;
-  try {
-    const genesis = await fetcher.get("genesis");
-    if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
-    if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
-    if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
-  } catch {
-    // Yaci Store serves no genesis endpoint.
-  }
+  // Yaci Store serves no genesis endpoint: 1 s slots then.
+  const genesis = await fetcher.get("genesis").catch(() => undefined);
+  const slotLengthMs = Number(genesis?.slot_length) > 0 ? Number(genesis.slot_length) * 1000 : 1000;
+  const epochLength = Number(genesis?.epoch_length) > 0 ? Number(genesis.epoch_length) : 432000;
+  const magic: number | undefined = Number.isSafeInteger(genesis?.network_magic) ? genesis.network_magic : undefined;
   const block = await fetcher.get("blocks/latest");
   const slot = Number(block?.slot);
   const time = Number(block?.time);
@@ -485,8 +463,6 @@ export async function devnetNetwork(fetcher: IFetcher): Promise<NetworkInput> {
     epochLength,
   });
 }
-
-// ------------------------------------------------------------- the client
 
 export type PullPayInput = {
   provider: PullPayProvider;
@@ -520,15 +496,12 @@ export class PullPay {
     this.minChargeWindowMs = input.minChargeWindowMs ?? 90_000;
   }
 
-  /** The payment key hash behind a payer's change address. */
   async keyHashOf(wallet: TxWallet): Promise<{ keyHash: string; address: string }> {
     const { changeAddress } = await this.builder.readPayer(wallet);
     const { pubKeyHash } = deserializeAddress(changeAddress);
     if (!pubKeyHash) throw new Error("The wallet's change address has no payment key");
     return { keyHash: pubKeyHash, address: changeAddress };
   }
-
-  // ---------------------------------------------------------- merchant
 
   /**
    * Launch the merchant's Settings instance holding the wallet config
@@ -631,8 +604,6 @@ export class PullPay {
       { payer: merchantWallet },
     );
   }
-
-  // -------------------------------------------------------- subscriber
 
   /**
    * Open a subscription to `offer`, funding the wallet with `deposit`
@@ -759,9 +730,6 @@ export class PullPay {
     return this.builder.build(parts, { payer: wallet });
   }
 
-  // ------------------------------------------------------------ queries
-
-  /** Every valid notice in the registry, optionally filtered. */
   async listSubscriptions(filter?: {
     merchantKeyHash?: string;
     subscriberKeyHash?: string;
@@ -784,7 +752,6 @@ export class PullPay {
     return found;
   }
 
-  /** The live state of a subscription. */
   async state(subscription: Subscription, noticeUtxo?: UTxO | null): Promise<SubscriptionState> {
     const unit = subscription.walletHash + WALLET_TOKEN_NAME;
     const walletUtxo =
@@ -819,6 +786,36 @@ export class PullPay {
     };
   }
 
+  /**
+   * The wallet's transactions, oldest first, classified by how its balance
+   * moved. Needs a Blockfrost-compatible provider (Blockfrost, Demeter, Yaci).
+   */
+  async history(state: SubscriptionState): Promise<HistoryEntry[]> {
+    const unit = state.subscription.walletHash + WALLET_TOKEN_NAME;
+    const address = state.walletUtxo?.output.address ?? (await this.walletAddressOf(state.subscription, unit));
+    const txs: { tx_hash: string; block_time: number }[] = await this.provider.get(
+      `addresses/${address}/transactions?order=asc`,
+    );
+    const entries: HistoryEntry[] = [];
+    let previous = 0n;
+    for (const tx of txs) {
+      const outputs = await this.provider.fetchUTxOs(tx.tx_hash);
+      const wallet = outputs.find((u) => u.output.amount.some((a) => a.unit === unit));
+      const balance = wallet ? lovelaceOf(wallet.output.amount) : 0n;
+      const kind: HistoryEntry["kind"] =
+        entries.length === 0 ? "opened" : !wallet ? "closed" : balance < previous ? "charge" : "top-up";
+      entries.push({
+        txHash: tx.tx_hash,
+        time: Number(tx.block_time) * 1000,
+        kind,
+        amount: kind === "opened" ? balance : balance > previous ? balance - previous : previous - balance,
+        balanceAfter: balance,
+      });
+      previous = balance;
+    }
+    return entries;
+  }
+
   /** Where the wallet NFT sits (its address carries the subscriber's stake key, if any). */
   private async walletAddressOf(subscription: Subscription, unit: string): Promise<string> {
     const lookups = [
@@ -827,17 +824,13 @@ export class PullPay {
       () => this.provider.get(`assets/${unit}/addresses`) as Promise<{ address: string; quantity: string }[]>,
     ];
     for (const lookup of lookups) {
-      try {
-        const holder = (await lookup()).find((h) => BigInt(h.quantity) > 0n);
-        if (holder) return holder.address;
-      } catch {
-        // closed wallet, or a provider without this endpoint
-      }
+      // A closed wallet, or a provider without the endpoint, yields no holder.
+      const holder = (await lookup().catch(() => [])).find((h) => BigInt(h.quantity) > 0n);
+      if (holder) return holder.address;
     }
     return subscriptionWalletAddress(subscription, this.networkId);
   }
 
-  /** States of every subscription matching `filter`. */
   async states(filter: { merchantKeyHash?: string; subscriberKeyHash?: string }): Promise<SubscriptionState[]> {
     const list = await this.listSubscriptions(filter);
     const settled = await Promise.allSettled(list.map((n) => this.state(n.subscription, n.noticeUtxo)));
@@ -856,8 +849,6 @@ function inlineOnly(u: UTxO): UTxO {
   return u;
 }
 
-/** A Mesh UTxO from the payer snapshot, as a plain reference. */
-// biome-ignore lint/suspicious/noExplicitAny: snapshot UTxOs come in several shapes
 function utxoRef(u: any): { txHash: string; outputIndex: number } {
   if (u?.input?.txHash !== undefined) return { txHash: u.input.txHash, outputIndex: Number(u.input.outputIndex) };
   if (u?.txHash !== undefined) return { txHash: u.txHash, outputIndex: Number(u.outputIndex ?? u.index) };

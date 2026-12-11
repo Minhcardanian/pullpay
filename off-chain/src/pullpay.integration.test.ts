@@ -197,6 +197,13 @@ const lovelaceAt = async (provider: YaciProvider, address: string) =>
     await send(await pullpay.topUp(subscriber.wallet, charged, 10n * ADA), subscriber.address);
     const toppedUp = await pullpay.state(subscription);
     expect(toppedUp.balance).toBe(25n * ADA);
+    const history = await pullpay.history(toppedUp);
+    expect(history.map((h) => [h.kind, h.amount])).toEqual([
+      ["opened", 20n * ADA],
+      ["top-up", 0n], // the token-only deposit
+      ["charge", 5n * ADA],
+      ["top-up", 10n * ADA],
+    ]);
 
     const before = await lovelaceAt(provider, subscriber.address);
     await send(await pullpay.cancel(subscriber.wallet, toppedUp), subscriber.address);

@@ -13,7 +13,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DEVNET_URL = import.meta.env.VITE_INDEXER_URL as string | undefined;
 const DEVNET_ADMIN_URL = (import.meta.env.VITE_YACI_ADMIN_URL as string | undefined) || "http://localhost:10000";
 
-/** A local Yaci devnet (VITE_INDEXER_URL) instead of a public network. */
 export const IS_DEVNET = Boolean(DEVNET_URL);
 export const NETWORK = IS_DEVNET ? "devnet" : import.meta.env.VITE_CARDANO_NETWORK || "preprod";
 
@@ -92,12 +91,9 @@ export async function burnerWallet(): Promise<TxWallet> {
   const funded = async () => (await provider.fetchAddressUTxOs(address)).length >= 2;
   for (let attempt = 0; !(await funded()); attempt++) {
     if (attempt === 12) throw new Error("The devnet faucet did not fund the burner wallet");
-    try {
-      await provider.addressTopup(address, "10");
-      await provider.addressTopup(address, "1000");
-    } catch {
-      // faucet still starting
-    }
+    // The faucet rejects top-ups while it is still starting; the next attempt retries.
+    await provider.addressTopup(address, "10").catch(() => undefined);
+    await provider.addressTopup(address, "1000").catch(() => undefined);
     for (let i = 0; i < 15 && !(await funded()); i++) await sleep(1000);
   }
   return wallet;
@@ -127,11 +123,8 @@ export async function signSubmitWait(built: BuiltTx, onStatus?: (s: string) => v
   onStatus?.(`Submitted ${built.txHash.slice(0, 12)}…, waiting for confirmation…`);
   const deadline = Date.now() + 300_000;
   while (Date.now() < deadline) {
-    try {
-      if ((await pullpay().provider.fetchUTxOs(built.txHash)).length > 0) return built.txHash;
-    } catch {
-      // not indexed yet
-    }
+    const outputs = await pullpay().provider.fetchUTxOs(built.txHash).catch(() => []);
+    if (outputs.length > 0) return built.txHash;
     await sleep(3000);
   }
   throw new Error(`Transaction ${built.txHash} was not confirmed in time`);
