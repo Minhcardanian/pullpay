@@ -93,7 +93,6 @@ export function loadEnv(
   };
 }
 
-/** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
   if (config.kind === "yaci") {
     return config.adminUrl
@@ -108,9 +107,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
   return new BlockfrostProvider(config.url);
 }
 
-/**
- * The network to build for: a public one by name, a devnet by its slot clock.
- */
+/** A public network by name, a devnet by its slot clock. */
 export async function resolveNetwork(
   env: PullPayEnv,
   provider: ChainProvider,
@@ -130,9 +127,7 @@ export function saveMerchant(profile: MerchantProfile, path = MERCHANT_FILE): vo
   writeFileSync(path, `${JSON.stringify(profile, null, 2)}\n`);
 }
 
-/**
- * A provider and an initialized mnemonic wallet for the environment.
- */
+/** A provider and an initialized mnemonic wallet. */
 export async function createWalletFromEnv(env: PullPayEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
@@ -150,7 +145,6 @@ export async function createWalletFromEnv(env: PullPayEnv): Promise<{
   return { wallet, provider };
 }
 
-/** Wire up the provider, a mnemonic wallet and a PullPay client. */
 export async function createPullPayFromEnv(env: PullPayEnv): Promise<{
   pullpay: PullPay;
   wallet: MeshWallet;
@@ -181,16 +175,11 @@ export async function waitForTx(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    try {
-      if (
-        (await provider.fetchUTxOs(txHash)).length > 0 &&
-        (address === undefined ||
-          (await provider.fetchAddressUTxOs(address)).some((u) => u.input.txHash === txHash))
-      )
-        return;
-    } catch {
-      // not indexed yet
-    }
+    const indexed = (await provider.fetchUTxOs(txHash).catch(() => [])).length > 0;
+    const listed =
+      address === undefined ||
+      (await provider.fetchAddressUTxOs(address).catch(() => [])).some((u) => u.input.txHash === txHash);
+    if (indexed && listed) return;
     await wait(2000);
   }
   throw new Error(`tx ${txHash} was not confirmed in time`);

@@ -1,25 +1,12 @@
-# Ephemeral Yaci devnet lifecycle for `just test`.
-#
-# Starts a throwaway devnet, waits until its Blockfrost-compatible API is
-# serving, runs the integration test against it, then ALWAYS tears it down —
-# the whole round-trip from a single `just test`, with no `just dev` first.
-#
-# Degrades gracefully when yaci-devkit is not installed, so CI without it (and
-# the per-tool build/test smoke gate) stays green: the integration test then
-# runs with no devnet and skips itself.
-#
-# Set CARDANO_INIT_REQUIRE_DEVNET=1 to turn every graceful skip into a hard
-# failure. The end-to-end CI smoke test uses this so a green run proves the
-# devnet actually came up and the seam ran — never a vacuous skip.
-#
-# Invoked via `sh scripts/devnet-test.sh` (no exec bit; see the interface
-# contract). Yaci DevKit supports Linux x64 and macOS arm64 (not Windows).
+# `just test` for the devnet: start a throwaway Yaci devnet, wait for its API,
+# run the smoke test and the off-chain suite against it, always tear it down.
+# Without yaci-devkit the tests run devnet-less and skip; with
+# CARDANO_INIT_REQUIRE_DEVNET=1 a skip fails instead. Linux x64 and macOS arm64.
 set -eu
 
 API_URL="http://localhost:8080/api/v1/"
 LOG=".yaci-devnet.log"
-# Written by the npm `yaci-devkit` wrapper; a later `yaci-devkit` run kills the
-# PID it names.
+# The yaci-devkit wrapper's PID file; a later run kills the PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
 
 if ! command -v yaci-devkit >/dev/null 2>&1; then
@@ -28,7 +15,7 @@ if ! command -v yaci-devkit >/dev/null 2>&1; then
     echo "  Install it: npm install -g @bloxbean/yaci-devkit"
     exit 1
   fi
-  echo "• yaci-devkit not installed — running the test without a devnet (it will skip)."
+  echo "• yaci-devkit not installed: running the test without a devnet (it will skip)."
   echo "  Install it for the full integration test:"
   echo "  npm install -g @bloxbean/yaci-devkit"
   exec node integration.test.mjs
@@ -36,13 +23,11 @@ fi
 
 DEVNET_PID=""
 
-# Is any of these PIDs (or `-PGID` process groups) still alive?
 any_alive() {
   for p in "$@"; do kill -0 "$p" 2>/dev/null && return 0; done
   return 1
 }
 
-# The process tree under a PID, as it is right now.
 process_tree() {
   ps -A -o pid= -o ppid= | awk -v root="$1" '
     { parent[$1] = $2 }
@@ -53,14 +38,9 @@ process_tree() {
     }'
 }
 
-# Stop the whole devnet. The npm CLI has no `down` command, and killing just
-# the `yaci-devkit` wrapper orphans the `yaci-cli` it spawned, which keeps
-# running (and restarts the node it supervises). The devnet normally runs in
-# its own process group (see below): the wrapper, yaci-cli and every component
-# (cardano-node, submit-api, ogmios, yaci-store). Signal the group, give it
-# 15s to shut down, then force it. Without a group of its own, fall back to
-# the process trees under the wrapper and under yaci-cli (found via its PID
-# file, as a Ctrl-C may already have killed the wrapper and orphaned it).
+# The npm CLI has no `down`, and killing only the wrapper orphans yaci-cli
+# (which restarts the node). So signal the devnet's process group, or without
+# one the process trees under the wrapper and yaci-cli; force after 15 s.
 # Upstream: https://github.com/bloxbean/yaci-devkit/issues/220
 stop_devnet() {
   [ -n "$DEVNET_PID" ] || return 0
@@ -83,16 +63,13 @@ stop_devnet() {
     waited=$((waited + 1))
   done
   kill -KILL "$@" 2>/dev/null || true
-  # The wrapper removes its PID file only when yaci-cli exits cleanly. A stale
-  # one would make the next `yaci-devkit` run kill whatever process reuses
-  # that PID.
+  # A stale PID file would make the next run kill whatever reuses that PID.
   if [ -f "$YACI_PIDFILE" ] && ! kill -0 "$(cat "$YACI_PIDFILE")" 2>/dev/null; then
     rm -f "$YACI_PIDFILE"
   fi
 }
 
-# The exit status: the script's own, or the signal's 128+n (a trap's `$?` is
-# the interrupted command's, so Ctrl-C would otherwise exit 0).
+# Exit with the script's status, or 128+n for a signal (a trap's `$?` is 0 on Ctrl-C).
 teardown() {
   status=${1:-$?}
   trap - EXIT INT TERM # run once, even when a signal's exit re-fires EXIT
@@ -109,10 +86,8 @@ trap 'teardown 130' INT
 trap 'teardown 143' TERM
 
 echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
-# Start the devnet in its own process group (its PGID is its PID), so
-# stop_devnet can stop all of it at once. `setsid` does this on Linux; job
-# control does it elsewhere (macOS), but dash turns job control off when
-# there is no terminal, as in CI.
+# Own process group so stop_devnet can stop all of it: setsid on Linux, job
+# control elsewhere (dash disables it without a terminal, as in CI).
 if command -v setsid >/dev/null 2>&1; then
   nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
 else
@@ -148,15 +123,12 @@ const probe = async () => {
         if (Number.isInteger(tip?.blockNumber) && tip.blockNumber >= 0 &&
             Number.isInteger(block.height) && block.height >= 0) {
           firstHeight ??= tip.blockNumber;
-          // HTTP 200 (including a genesis/bootstrapped tip) is not readiness:
-          // wait for the live node to forge and the indexer to catch up.
+          // A 200 on the genesis tip is not readiness: wait for new blocks.
           chainReady = tip.blockNumber > firstHeight && block.height >= firstHeight;
         }
       }
     }
-    // A moving chain doesn't mean the faucet can submit yet: on slow machines
-    // its first top-ups fail with HTTP 500. Wait for one to succeed (it returns
-    // once the transaction is in a block).
+    // The faucet's first top-ups can fail with 500 on slow machines.
     if (chainReady) {
       const res = await fetch(faucetUrl, {
         method: 'POST',
@@ -181,12 +153,10 @@ const probe = async () => {
 probe();
 " || { echo "✗ Devnet did not become ready."; exit 1; }
 
-# Devnet is up. Point the test at it explicitly (overrides ../.env) and run the
-# standalone smoke test.
+# INDEXER_URL here overrides ../.env.
 INDEXER_URL="$API_URL" node integration.test.mjs
 
-# Run any off-chain or fullstack component's suite against this devnet too. Its
-# integration tests pick up INDEXER_URL and self-skip when no devnet is set.
+# Component suites pick up INDEXER_URL and skip without it.
 for component in off-chain protocol; do
   if [ -f "../$component/Justfile" ]; then
     echo "Running $component integration tests against the devnet ..."

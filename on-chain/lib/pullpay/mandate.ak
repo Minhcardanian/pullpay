@@ -1,15 +1,7 @@
-//// pullpay — mandate terms.
-////
-//// A subscription is a contracts-library smart wallet that only the merchant
-//// can spend from (the merchant is the single member of the wallet's M-of-N
-//// config). The library's spender scripts already cap *how much* the merchant
-//// can pull per billing period (`lovelace_spending_period_limit`) and *where*
-//// it can go (`full_recipient_allow_list`). This module adds *when*: a
-//// mandate is only chargeable inside `[starts_at, ends_at]`, which gives
-//// subscriptions a free trial (nothing can be pulled before `starts_at`) and a
-//// hard expiry (nothing can be pulled after `ends_at`, whatever the balance).
-//// It also forbids moving native tokens, so a merchant can only ever pull
-//// lovelace (the library's asset allow-list logic with nothing allowed).
+//// Mandate terms for a pullpay subscription wallet. The library scripts cap the
+//// amount per period and fix the recipient; this rule adds the time window
+//// `[starts_at, ends_at]` (free trial, then expiry) and keeps native tokens in
+//// the wallet, so a merchant can only ever pull lovelace.
 
 use aiken/interval.{Finite, IntervalBound}
 use cardano/address.{Credential}

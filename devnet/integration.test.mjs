@@ -1,25 +1,9 @@
-// Integration smoke test for the local Yaci DevKit devnet.
-//
-// Standalone by design: no npm install, no dependencies — just Node's built-in
-// fetch (Node 18+). It exercises the seam the rest of the project relies on:
-// the Blockfrost-compatible API that off-chain components talk to.
-//
-// Behaviour (per the interface contract's graceful-degradation rule for devnet
-// components — it must work even when neither the devnet nor a blueprint exists):
-//
-//   • No INDEXER_URL in ../.env, or the devnet is unreachable
-//        → print how to start it and PASS (exit 0). Keeps `just test` green in
-//          CI that has no Docker/devnet.
-//   • Devnet reachable but serving wrong/blank data
-//        → FAIL (exit 1). That is a real, actionable problem.
-//   • Devnet reachable and healthy
-//        → assert protocol parameters look sane, report the bundled blueprint
-//          (if on-chain has been built), and PASS.
+// Devnet smoke test, dependency-free (Node's fetch). Passes with a hint when no
+// devnet is configured or reachable, fails when the indexer serves bad data.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// This file lives at test/; the project root is one level up.
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envPath = resolve(projectRoot, ".env");
 const blueprintPath = resolve(projectRoot, "blueprint", "plutus.json");
@@ -48,35 +32,29 @@ function fail(msg) {
   process.exit(1);
 }
 
-// `just test` (scripts/devnet-test.sh) starts an ephemeral devnet and passes
-// INDEXER_URL via the environment; otherwise we read the shared ../.env (e.g. a
-// persistent devnet started with `just dev`). The environment wins.
+// INDEXER_URL from the environment (set by scripts/devnet-test.sh) wins over ../.env.
 const fileEnv = readEnv(envPath);
 const indexerUrl = (process.env.INDEXER_URL ?? fileEnv.INDEXER_URL ?? "").trim();
 
-// When set, a devnet is mandatory: every graceful skip below becomes a hard
-// failure. The end-to-end CI smoke test sets this so a pass proves the seam
-// actually ran (see scripts/devnet-test.sh).
+// Turns every skip below into a failure.
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (!indexerUrl) {
   if (requireDevnet) {
-    fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET is set — a live devnet was required.");
+    fail("No INDEXER_URL, but CARDANO_INIT_REQUIRE_DEVNET requires a live devnet.");
   }
-  skip("No INDEXER_URL in ../.env — no local devnet configured.");
+  skip("No INDEXER_URL in ../.env, so no local devnet is configured.");
   console.log("  Start one with:  just dev   (writes INDEXER_URL into ../.env)");
   console.log("  Skipping the devnet integration test.");
   process.exit(0);
 }
 
-// The Blockfrost-compatible base URL is expected to end in a slash, e.g.
-// http://localhost:8080/api/v1/ . Tolerate a missing one.
+// Tolerate a base URL without its trailing slash.
 const base = indexerUrl.endsWith("/") ? indexerUrl : `${indexerUrl}/`;
 
 async function getJson(path) {
   const url = `${base}${path}`;
-  // Retry a few times: just after a devnet starts, the port can open a moment
-  // before the API serves data.
+  // The port opens a moment before the API serves data.
   let lastErr;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -88,7 +66,7 @@ async function getJson(path) {
       if (attempt < 3) await new Promise((r) => setTimeout(r, 3_000));
     }
   }
-  // Still unreachable: the URL is likely stale (devnet not running). Degrade.
+  // Probably a stale URL from a stopped devnet.
   if (requireDevnet) {
     fail(`Devnet required (CARDANO_INIT_REQUIRE_DEVNET) but ${path} is unreachable (${lastErr?.code ?? lastErr?.name ?? "error"}).`);
   }
@@ -101,18 +79,15 @@ async function getJson(path) {
 async function main() {
   console.log("Testing Yaci devnet.");
 
-  // 1. Latest block — served from genesis onward (unlike epoch/parameters
-  //    endpoints, which 404 until the first epoch completes), so it's the
-  //    reliable liveness + correctness check on a fresh devnet. A well-formed
-  //    response proves the Yaci Store indexer is serving the chain.
+  // The latest block is served from genesis on (epoch parameters 404 until the
+  // first epoch ends), so it is the liveness check.
   const block = await getJson("blocks/latest");
   if (typeof block.hash !== "string" || typeof block.slot !== "number") {
     fail(`Latest block missing expected fields: ${JSON.stringify(block).slice(0, 200)}`);
   }
   pass(`Indexer serving the chain (latest block: hash=${block.hash}, height=${block.height}, slot=${block.slot}).`);
 
-  // 2. Blueprint — produced by the on-chain `just build`. Optional: a project
-  //    may not have built (or may not have) an on-chain component yet.
+  // The blueprint is optional: on-chain may not be built yet.
   if (existsSync(blueprintPath)) {
     let blueprint;
     try {
@@ -126,7 +101,7 @@ async function main() {
     }
     pass(`Blueprint loaded: ${validators.length} validator(s) ready to deploy against the devnet.`);
   } else {
-    skip("No ../blueprint/plutus.json yet — build the on-chain component to deploy against the devnet.");
+    skip("No ../blueprint/plutus.json yet. Build the on-chain component to deploy against the devnet.");
   }
 
   console.log("\nDevnet integration smoke test passed.");

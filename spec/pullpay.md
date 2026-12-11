@@ -11,7 +11,7 @@ and when.
 |---|---|---|
 | Subscriber | payment key `S` | open, top up and cancel their subscription |
 | Merchant | payment key `M` | launch a merchant profile, publish plans, pull due payments |
-| Anyone | — | top up any subscription; read the registry |
+| Anyone | none | top up any subscription; read the registry |
 
 ## Assets and UTxOs
 
@@ -72,7 +72,7 @@ SubscriptionNotice {
 
 ## Known limits
 
-- **Merchant settings.** `M` governs its own settings UTxO and could propose to add members. The spender scripts still bound every spend (invariants 2–4), so that cannot raise the amount, change the recipient or extend the window.
+- **Merchant settings.** `M` governs its own settings UTxO and could propose to add members. The spender scripts still bound every spend (invariants 2 to 4), so that cannot raise the amount, change the recipient or extend the window.
 - **Subscriber permissions.** `S`, as admin, can rewrite the spender scripts through `UpdatePermissions`. This only weakens protections that exist for `S`. The merchant is protected the way a card network protects it: a failed charge means the subscription lapses.
 - **Period alignment.** Billing periods align to multiples of `interval` since the POSIX epoch, not to the subscription's start date.
 - **Pre-release library.** contracts-library is pre-audit (v0.x). Its pinned versions are `contracts-library-aiken v0.1.0` and `@contracts-library/meshjs 0.2.0`.

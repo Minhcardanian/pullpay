@@ -2,21 +2,16 @@ import { applyParamsToScript, type Data, type PlutusScript } from "@meshsdk/core
 
 import { bundledBlueprint } from "./blueprint.generated.js";
 
-/**
- * Shape of the CIP-57 blueprint produced by the on-chain `aiken build`. Only
- * the fields this library reads are named.
- */
+/** The parts of the CIP-57 blueprint this library reads. */
 export type Blueprint = {
   validators: { title: string; compiledCode: string; [key: string]: unknown }[];
   [key: string]: unknown;
 };
 
-/** Plutus language version the on-chain validators are compiled to. */
 export const LANGUAGE_VERSION = "V3" as const;
 
 export { bundledBlueprint };
 
-/** Whether a blueprint was bundled into this build. */
 export function hasBundledBlueprint(): boolean {
   return bundledBlueprint !== null;
 }

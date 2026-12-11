@@ -1,9 +1,6 @@
-//// Delegated `mandate_terms` spender script (withdraw-0) for a
-//// contracts-library smart wallet: every spend must land inside the mandate
-//// window `[starts_at, ends_at]` and move no native token. It is stateless (its `Data` in the wallet's
-//// `spenders` map is the canonical `0`) and plugs into the wallet through the
-//// library's `reference_publish` / `reference_withdraw` framework, exactly
-//// like the library's own reference scripts.
+//// `mandate_terms`: a stateless withdraw-0 spender script (its wallet datum
+//// entry is the canonical `0`) built on the library's reference_publish and
+//// reference_withdraw. See `pullpay/mandate`.
 
 use cardano/address.{Credential, Script}
 use cardano/assets.{AssetName}

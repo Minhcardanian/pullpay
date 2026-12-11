@@ -1,11 +1,6 @@
-//// pullpay — subscription notices.
-////
-//// When a subscriber opens a subscription, the same transaction leaves a
-//// small notice UTxO at the `subscription_registry` address. Merchants list
-//// that address to discover their subscribers. A notice is only a pointer:
-//// the merchant re-derives the wallet and its spender scripts from it and
-//// checks them against the chain before charging, so a forged notice cannot
-//// make the merchant believe in terms the wallet does not enforce.
+//// Subscription notices: posted at `subscription_registry` when a subscription
+//// opens, listed by merchants to find subscribers. A notice is untrusted; the
+//// merchant re-derives and checks the wallet before charging.
 
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use cardano/address.{Address}

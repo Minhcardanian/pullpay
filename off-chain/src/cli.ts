@@ -72,6 +72,22 @@ async function findState(ctx: Awaited<ReturnType<typeof connect>>, walletHash: s
   return state;
 }
 
+/** Charge one subscription; with `waitForWindow`, wait out a period that ends too soon. */
+async function chargeOne(
+  ctx: Awaited<ReturnType<typeof connect>>,
+  merchant: MerchantProfile,
+  state: SubscriptionState,
+  waitForWindow: boolean,
+): Promise<string> {
+  const built = await ctx.pullpay.charge(ctx.wallet, merchant, state).catch(async (err: unknown) => {
+    if (!(err instanceof ChargeWindowTooShort) || !waitForWindow) throw err;
+    console.log(`period ends too soon, waiting until ${when(err.retryAt)}…`);
+    await waitUntil(ctx.provider, err.retryAt + 2000);
+    return ctx.pullpay.charge(ctx.wallet, merchant, state);
+  });
+  return submit(built, ctx);
+}
+
 /** Charge every due subscription of `merchant` (or those whose wallet hash starts with `only`). */
 async function chargeDue(
   ctx: Awaited<ReturnType<typeof connect>>,
@@ -91,21 +107,13 @@ async function chargeDue(
       console.log(`${when(now)} skip ${id}: ${status.reason}`);
       continue;
     }
-    try {
-      let built: BuiltTx;
-      try {
-        built = await ctx.pullpay.charge(ctx.wallet, merchant, state);
-      } catch (err) {
-        if (!(err instanceof ChargeWindowTooShort) || !waitForWindow) throw err;
-        console.log(`${when(now)} ${id}: period ends too soon, waiting for the next one…`);
-        await waitUntil(ctx.provider, err.retryAt + 2000);
-        built = await ctx.pullpay.charge(ctx.wallet, merchant, state);
-      }
-      const tx = await submit(built, ctx);
+    const tx = await chargeOne(ctx, merchant, state, waitForWindow).catch((err: unknown) => {
+      console.error(`${when(now)} failed ${id}: ${err instanceof Error ? err.message : err}`);
+      return null;
+    });
+    if (tx) {
       charged += state.subscription.price;
       console.log(`${when(now)} charged ${id}: ${tx}`);
-    } catch (err) {
-      console.error(`${when(now)} failed ${id}: ${err instanceof Error ? err.message : err}`);
     }
   }
   console.log(`${when(now)} collected ${ada(charged)} from ${states.length} subscription(s).`);

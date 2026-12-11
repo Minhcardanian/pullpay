@@ -137,8 +137,6 @@ fn token_charge_tx(pulled: Int) -> Transaction {
   }
 }
 
-// ---------------------------------------------------------------- publish
-
 test publish_registers_with_canonical_data() {
   let tx = Transaction {
     ..placeholder,
@@ -202,8 +200,6 @@ test publish_refuses_out_of_band_unregistration() fail {
     placeholder,
   )
 }
-
-// ---------------------------------------------------------------- withdraw
 
 test charge_inside_window() {
   withdraw(charge_tx(range(1_500_000, 1_600_000)))

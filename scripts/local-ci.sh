@@ -10,6 +10,7 @@ trap stop_devnet EXIT
 
 echo "▶ ci · job test"
 stop_devnet
+just slop
 just build
 just test
 restore_env
