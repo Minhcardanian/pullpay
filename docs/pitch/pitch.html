@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pullpay: direct debit for Cardano</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", system-ui, sans-serif; color: #e6edf3; background: #0d1117; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px; position: relative; page-break-after: always; overflow: hidden; background: #0d1117; }
+  .slide:last-child { page-break-after: auto; }
+  h1 { font-size: 72px; margin: 0; letter-spacing: -2px; }
+  h1 span, .accent { color: #3fb950; }
+  h2 { font-size: 40px; margin: 0 0 28px; letter-spacing: -1px; }
+  p, li { font-size: 22px; line-height: 1.45; color: #c9d1d9; }
+  .muted { color: #8b949e; }
+  .kicker { color: #3fb950; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; font-size: 15px; margin-bottom: 10px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .card { border: 1px solid #30363d; border-radius: 14px; padding: 22px; background: #161b22; }
+  .card b { display: block; font-size: 20px; color: #e6edf3; margin-bottom: 8px; }
+  .card span { font-size: 17px; color: #8b949e; line-height: 1.4; display: block; }
+  .big { font-size: 46px; font-weight: 700; color: #e6edf3; }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #30363d; }
+  th { color: #8b949e; font-weight: 500; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  img.shot { width: 100%; border: 1px solid #30363d; border-radius: 12px; }
+  .foot { position: absolute; bottom: 28px; left: 80px; right: 80px; font-size: 14px; color: #6e7681; display: flex; justify-content: space-between; }
+  .flow { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 17px; line-height: 1.6; background: #161b22; border: 1px solid #30363d; border-radius: 14px; padding: 24px 28px; color: #c9d1d9; white-space: pre; }
+  .tag { display: inline-block; font-size: 14px; padding: 2px 10px; border-radius: 99px; border: 1px solid #3fb950; color: #3fb950; margin-left: 6px; vertical-align: middle; }
+  ul { padding-left: 24px; margin: 0; }
+  li { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <div style="margin-top: 150px">
+    <div class="kicker">Cardano DevX Hackathon · DeFi</div>
+    <h1>pull<span>pay</span></h1>
+    <p style="font-size: 34px; color: #e6edf3; margin: 18px 0 0">Direct debit for Cardano.</p>
+    <p class="muted" style="font-size: 24px; max-width: 900px">Merchants pull recurring payments. Subscribers keep custody. The chain enforces the terms.</p>
+  </div>
+  <div class="foot"><span>github.com/Minhcardanian/pullpay</span><span>minhcardanian.github.io/pullpay</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h2>Cardano can push payments, but it can't pull them</h2>
+  <div class="cols">
+    <div>
+      <p>Every payment on Cardano needs the payer's signature at the time it is made. So the business models built on recurring billing don't work on-chain:</p>
+      <ul>
+        <li>SaaS and API subscriptions</li>
+        <li>Media, memberships, communities</li>
+        <li>Installments, rent, payroll-style flows</li>
+      </ul>
+    </div>
+    <div>
+      <p>Today's workarounds are poor:</p>
+      <ul>
+        <li><b>Prepay everything:</b> the subscriber hands all the funds to the merchant (custodial risk, no refunds)</li>
+        <li><b>Pay by hand each month:</b> people forget, so subscriptions churn</li>
+        <li><b>Off-chain card rails:</b> lose the reason to use crypto at all</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>pullpay</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The solution</div>
+  <h2>Authorize once. Funds stay yours. The chain enforces the rules.</h2>
+  <div class="cards">
+    <div class="card"><b>How much</b><span>At most the plan price per billing period, however many transactions are tried.</span></div>
+    <div class="card"><b>To whom</b><span>Only the merchant's payout address that was committed when the subscriber signed up.</span></div>
+    <div class="card"><b>When</b><span>Nothing during the free trial, and nothing after the mandate expires.</span></div>
+    <div class="card"><b>What</b><span>Only ADA. Native tokens in the wallet can never be pulled.</span></div>
+  </div>
+  <p style="margin-top: 36px">The subscriber can <b>cancel at any time</b> and gets back the whole remaining balance, the script deposits and any tokens in the same transaction. Anyone can top up a subscription.</p>
+  <div class="foot"><span>pullpay</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">How it works</div>
+  <h2>A contracts-library smart wallet per subscription</h2>
+  <div class="flow">merchant ──launch──▶ Settings UTxO: WalletConfig { members: [merchant], threshold: 1 }
+subscriber ─subscribe─▶ smart wallet (admin = subscriber) + deposit, in one tx
+                      spenders: lovelace_spending_period_limit   <span class="accent">library</span>
+                                full_recipient_allow_list        <span class="accent">library</span>
+                                mandate_terms (trial, expiry, ADA only)  <span class="accent">pullpay</span>
+                    └─▶ notice at subscription_registry (merchant discovery)  <span class="accent">pullpay</span>
+merchant ──charge──▶ price → payout address, rest stays in the subscriber's wallet
+subscriber ─cancel─▶ wallet closed, everything refunded</div>
+  <p class="muted" style="margin-top: 22px">Scaffolded with cardano-init (Aiken + MeshJS + Yaci DevKit). The library supplies the wallet, Settings and two of the three rules; pullpay adds the mandate script, the registry, the SDK, a keeper and the app.</p>
+  <div class="foot"><span>pullpay</span><span>4</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Product</div>
+  <h2>Checkout link → subscription → automatic collection</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1.25fr; align-items: start">
+    <img class="shot" src="checkout.png" alt="Checkout page">
+    <img class="shot" src="merchant.png" alt="Merchant dashboard">
+  </div>
+  <p class="muted" style="font-size: 18px; margin-top: 14px">Web app (CIP-30 wallets, preprod), a CLI, and a <b>keeper</b> that collects due payments on a schedule. The SDK runs in the browser and in Node.</p>
+  <div class="foot"><span>pullpay</span><span>5</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Security</div>
+  <h2>Every attack is rejected by the script that owns the rule</h2>
+  <table>
+    <tr><th>Attack (merchant-signed, hand-built)</th><th>Rejected by</th></tr>
+    <tr><td>Charge during the free trial / after expiry</td><td>mandate_terms</td></tr>
+    <tr><td>Second pull in the same period</td><td>lovelace_spending_period_limit</td></tr>
+    <tr><td>Pay anyone but the payout address</td><td>full_recipient_allow_list</td></tr>
+    <tr><td>Pull native tokens from the wallet</td><td>mandate_terms</td></tr>
+    <tr><td>Unregister a script out of band / tamper its datum entry</td><td>library withdrawal framework</td></tr>
+    <tr><td>Reclaim someone else's notice</td><td>subscription_registry</td></tr>
+  </table>
+  <p class="muted" style="font-size: 18px; margin-top: 18px">20 Aiken tests (including a property test), 10 SDK unit tests, and a devnet end-to-end test that asserts the hash of each rejecting script. Everything runs in CI on every push.</p>
+  <div class="foot"><span>pullpay</span><span>6</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Business model</div>
+  <h2>Two revenue lines on top of a free protocol</h2>
+  <div class="cols">
+    <div>
+      <p><b>1. Protocol fee: 1% of pulled volume</b><br><span class="muted">Taken out of each pull as a second payout, so subscribers pay nothing extra.</span></p>
+      <p><b>2. Merchant SaaS</b><br><span class="muted">Hosted keeper, dashboard, webhooks, invoices and accounting export.</span></p>
+      <table style="font-size: 18px">
+        <tr><th>Tier</th><th>Subscribers</th><th class="n">Price / month</th></tr>
+        <tr><td>Starter</td><td>≤ 25</td><td class="n">free</td></tr>
+        <tr><td>Growth</td><td>≤ 1,000</td><td class="n">₳ 100</td></tr>
+        <tr><td>Scale</td><td>unlimited</td><td class="n">₳ 500</td></tr>
+      </table>
+    </div>
+    <div>
+      <p><b>Illustrative year-2 scenario</b> <span class="muted">(assumptions, not traction)</span></p>
+      <table style="font-size: 18px">
+        <tr><td>Merchants</td><td class="n">300</td></tr>
+        <tr><td>Avg. subscribers × avg. plan</td><td class="n">150 × ₳ 15 / month</td></tr>
+        <tr><td>Pulled volume</td><td class="n">₳ 675,000 / month</td></tr>
+        <tr><td>Protocol fee (1%)</td><td class="n">₳ 6,750 / month</td></tr>
+        <tr><td>SaaS (60 Growth + 10 Scale)</td><td class="n">₳ 11,000 / month</td></tr>
+        <tr><td><b>Revenue</b></td><td class="n"><b>₳ 17,750 / month</b></td></tr>
+        <tr><td>Hosting, indexer, keeper</td><td class="n">≈ ₳ 2,000 / month</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>pullpay</span><span>7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Unit economics, measured</div>
+  <h2>What one subscription costs on-chain today</h2>
+  <div class="cols">
+    <table>
+      <tr><th>Transaction</th><th class="n">Network fee</th><th>Paid by</th></tr>
+      <tr><td>Merchant launch (once)</td><td class="n">0.31 ADA</td><td>merchant</td></tr>
+      <tr><td>Subscribe</td><td class="n">0.86 ADA</td><td>subscriber</td></tr>
+      <tr><td>Charge (per period)</td><td class="n">0.92 ADA</td><td>merchant</td></tr>
+      <tr><td>Cancel</td><td class="n">0.84 ADA</td><td>subscriber</td></tr>
+    </table>
+    <div>
+      <p>Measured on a Yaci devnet with mainnet-like parameters. The subscriber also locks 6 ADA in script deposits and 2.5 ADA for the notice; <b>both are refunded on cancel</b>.</p>
+      <p>The charge fee is fine for plans from about ₳ 10 upward. Cutting it is first on the roadmap: per-wallet reference scripts and batching several pulls into one transaction, with a target below 0.3 ADA per pull.</p>
+    </div>
+  </div>
+  <div class="foot"><span>pullpay</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Roadmap</div>
+  <h2>From hackathon to mainnet</h2>
+  <div class="cards" style="grid-template-columns: repeat(3, 1fr)">
+    <div class="card"><b>Q1 · Harden</b><span>Audit with the contracts-library release · reference scripts and batch charging · protocol fee output · keep the subscriber's stake credential so deposits keep staking</span></div>
+    <div class="card"><b>Q2 · Mainnet</b><span>Mainnet launch (Cardano Foundation ship grant) · stablecoin plans (USDM, iUSD) · merchant webhooks and invoices</span></div>
+    <div class="card"><b>Q3 · Distribution</b><span>Checkout widget and Shopify/WooCommerce plugins · wallet integrations so a subscription shows next to the balance · agent payments with capped allowances</span></div>
+  </div>
+  <p style="margin-top: 36px">The ask: feedback from the judges, alwaystrue's mainnet support, and pilot merchants (SaaS tools, creator memberships, dReps' community services).</p>
+  <div class="foot"><span>pullpay</span><span>9</span></div>
+</section>
+
+<section class="slide">
+  <div style="margin-top: 170px">
+    <h1>pull<span>pay</span></h1>
+    <p style="font-size: 30px; color: #e6edf3">Subscriptions without custody, on Cardano.</p>
+    <p class="muted">Code: github.com/Minhcardanian/pullpay · App: minhcardanian.github.io/pullpay</p>
+    <p class="muted">Team: Minh (@Minhcardanian)</p>
+  </div>
+  <div class="foot"><span>Built on contracts-library · scaffolded with cardano-init</span><span>10</span></div>
+</section>
+
+</body>
+</html>

@@ -1,5 +1,9 @@
 # pullpay
 
+[![CI](https://github.com/Minhcardanian/pullpay/actions/workflows/ci.yml/badge.svg)](https://github.com/Minhcardanian/pullpay/actions/workflows/ci.yml)
+
+**App:** https://minhcardanian.github.io/pullpay/ (preprod; paste a free Blockfrost or Demeter key on first visit) · **Pitch:** [`docs/pitch.pdf`](docs/pitch.pdf)
+
 **Direct debit for Cardano.** Merchants pull recurring payments from their subscribers, and the
 subscribers never give up custody.
 
@@ -39,7 +43,7 @@ subscriber ─cancel─▶ Close: NFT burned, scripts unregistered, balance + de
 | `mandate_terms` spender script: free trial, expiry, lovelace only | [`on-chain/validators/mandate_terms.ak`](on-chain/validators/mandate_terms.ak) |
 | `subscription_registry`: notices merchants list | [`on-chain/validators/subscription_registry.ak`](on-chain/validators/subscription_registry.ak) |
 | SDK: derive scripts, build every transaction, read state | [`off-chain/src/pullpay.ts`](off-chain/src/pullpay.ts) |
-| CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
+| CLI and keeper (scheduled collection) | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
 | Web app: checkout, my subscriptions, merchant dashboard | [`frontend/`](frontend/) |
 | Specification and invariants | [`spec/pullpay.md`](spec/pullpay.md) |
 
@@ -88,6 +92,7 @@ just -f off-chain/Justfile merchant-init "Acme"
 just -f off-chain/Justfile offer pro 5 2592000 604800 12      # 5 ADA / 30 days, 7-day trial, 12 periods
 PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile subscribe 20
 just -f off-chain/Justfile charge                             # pull everything that is due
+just -f off-chain/Justfile keeper 60                          # or keep collecting, every 60 s
 PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile cancel <walletHash>
 ```
 
@@ -119,13 +124,18 @@ Preprod demo transactions are listed in [`docs/preprod.md`](docs/preprod.md).
 
 ## Business model
 
-The SDK and the contracts are free. pullpay earns from:
+The protocol is free. Revenue comes from a 1% fee taken out of each pull, and a merchant SaaS offering a hosted keeper,
+dashboard, webhooks and accounting export. Measured network fees: launch 0.31 ADA, subscribe 0.86 ADA,
+charge 0.92 ADA (paid by the merchant) and cancel 0.84 ADA. The model, an illustrative scenario and the
+roadmap are in [`docs/pitch.pdf`](docs/pitch.pdf).
 
-- a hosted merchant dashboard and charge scheduler (subscription);
-- a protocol fee on pulled payments, added as an extra output on charge;
-- stablecoin plans (USDM/iUSD) for merchants who need fiat-stable pricing.
+## Roadmap
 
-See the pitch deck for the full model.
+- Lower the charge fee: per-wallet reference scripts and batching several pulls into one transaction.
+- Protocol fee output and stablecoin plans (USDM, iUSD).
+- Keep the subscriber's stake credential on the wallet address, so deposits keep earning staking rewards.
+- Merchant webhooks, a checkout widget, and e-commerce plugins.
+- An audit together with the contracts-library release, then mainnet.
 
 ## Security notes
 
