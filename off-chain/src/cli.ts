@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { type BuiltTx, deserializeAddress } from "@meshsdk/core";
+import { type BuiltTx, deserializeAddress, output } from "@meshsdk/core";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import {
@@ -34,7 +34,8 @@ const USAGE = `usage: npx tsx src/cli.ts <command>
   charge [walletHash]                            pull payments due (all, or one)
   keeper [everySec]                              collect due payments forever (default every 60 s)
   topup <walletHash> <ada>                       add funds to a subscription
-  cancel <walletHash>                            close a subscription, refund the balance`;
+  cancel <walletHash>                            close a subscription, refund the balance
+  send <address> <ada>                           plain transfer (e.g. share faucet ADA with a second test wallet)`;
 
 function requireEnv(): PullPayEnv {
   if (!hasBundledBlueprint()) throw new Error("No blueprint bundled. Run `just build` first.");
@@ -209,6 +210,16 @@ async function main(): Promise<void> {
       const ctx = await connect();
       const state = await findState(ctx, args[0]);
       console.log(`Cancelled, ${ada(state.balance)} refunded: ${await submit(await ctx.pullpay.cancel(ctx.wallet, state), ctx)}`);
+      return;
+    }
+    case "send": {
+      if (!args[0] || !args[1]) throw new Error(USAGE);
+      const ctx = await connect();
+      const built = await ctx.pullpay.builder.build(
+        [output({ address: args[0], value: { lovelace: BigInt(Math.round(Number(args[1]) * 1e6)) } })],
+        { payer: ctx.wallet },
+      );
+      console.log(`Sent ${args[1]} ADA: ${await submit(built, ctx)}`);
       return;
     }
     default:

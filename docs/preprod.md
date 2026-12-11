@@ -7,7 +7,8 @@
    `off-chain/.env.subscriber.local` (subscriber). Both files are gitignored. No provider key is needed:
    the CLI uses Koios's free public API unless `BLOCKFROST_PROJECT_ID`, `DEMETER_API_KEY` or
    `KOIOS_TOKEN` is set.
-3. Fund both addresses from the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+3. Fund either address from the [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet);
+   `just preprod-demo` shares the ADA with the other wallet.
    `just -f off-chain/Justfile dev` prints the address and balance (prefix it with
    `PULLPAY_ENV=.env.subscriber.local` for the subscriber).
 

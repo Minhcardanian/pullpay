@@ -18,12 +18,21 @@ hash() { grep -oE '[0-9a-f]{64}' | tail -1; }
 
 npx tsx src/cli.ts status
 sub status
-for who in "" .env.subscriber.local; do
-  if PULLPAY_ENV=${who:-.env.local} npx tsx src/cli.ts status | grep -q '^balance: 0 ADA'; then
-    echo "Fund both wallets from https://docs.cardano.org/cardano-testnets/tools/faucet first." >&2
-    exit 1
-  fi
-done
+balance() { PULLPAY_ENV=$1 npx tsx src/cli.ts status | sed -n 's/^balance: \([0-9.]*\) ADA/\1/p'; }
+address() { PULLPAY_ENV=$1 npx tsx src/cli.ts status | sed -n 's/^wallet: \([^ ]*\).*/\1/p'; }
+merchant_ada=$(balance .env.local)
+subscriber_ada=$(balance .env.subscriber.local)
+if awk "BEGIN{exit !($merchant_ada < 100 && $subscriber_ada < 100)}"; then
+  echo "Fund the merchant wallet $(address .env.local)" >&2
+  echo "from https://docs.cardano.org/cardano-testnets/tools/faucet (preprod) first; the subscriber gets a share." >&2
+  exit 1
+fi
+# One faucet request is enough: share it with the empty wallet.
+if awk "BEGIN{exit !($subscriber_ada < 100)}"; then
+  npx tsx src/cli.ts send "$(address .env.subscriber.local)" 200
+elif awk "BEGIN{exit !($merchant_ada < 100)}"; then
+  sub send "$(address .env.local)" 200
+fi
 
 launch=$(npx tsx src/cli.ts merchant-init "pullpay demo" | tee /dev/stderr | hash)
 npx tsx src/cli.ts offer demo 5 120 60 12 >/dev/null
