@@ -18,5 +18,10 @@ dev: _install
 devnet: _install
     VITE_INDEXER_URL=http://localhost:8080/api/v1/ VITE_YACI_ADMIN_URL=http://localhost:10000 npx vite --port 5173
 
+# Browser end-to-end against a running devnet (`just -f ../devnet/Justfile dev`).
+e2e: _install
+    VITE_INDEXER_URL=http://localhost:8080/api/v1/ VITE_YACI_ADMIN_URL=http://localhost:10000 NODE_OPTIONS=--max-old-space-size=6144 npx vite build --outDir dist-devnet --emptyOutDir
+    @npx vite preview --outDir dist-devnet --port 4173 --strictPort > /dev/null 2>&1 & pid=$!; sleep 3; node e2e/app.e2e.mjs; code=$?; kill $pid; exit $code
+
 clean:
-    @rm -rf node_modules dist
+    @rm -rf node_modules dist dist-devnet

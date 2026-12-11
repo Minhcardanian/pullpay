@@ -24,3 +24,30 @@ jobs:
         run: just build
       - name: Test (Aiken, SDK, devnet end-to-end)
         run: just test
+
+  app-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+      - uses: extractions/setup-just@v2
+      - name: Install Yaci DevKit
+        run: npm install -g @bloxbean/yaci-devkit@0.12
+      - name: Build on-chain
+        run: just build-on-chain
+      - name: Start devnet
+        run: |
+          nohup yaci-devkit up --enable-yaci-store > yaci.log 2>&1 &
+          for i in $(seq 1 100); do curl -sf http://localhost:8080/api/v1/blocks/latest && break; sleep 3; done
+      - name: Install browser
+        run: |
+          just -f frontend/Justfile _install
+          cd frontend && npx playwright install --with-deps chromium
+      - name: Browser end-to-end
+        run: just -f frontend/Justfile e2e
