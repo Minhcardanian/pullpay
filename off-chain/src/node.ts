@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
+  KoiosProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
@@ -20,13 +21,15 @@ const demeterUrl = (network: Network, apiKey: string) =>
   `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
 
 // INDEXER_URL in ../.env (the cardano-init connection seam) selects a local
-// devnet; otherwise Blockfrost or Demeter serve CARDANO_NETWORK.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+// devnet; otherwise Blockfrost or Demeter serve CARDANO_NETWORK when a key is
+// set, and Koios's free public API when none is.
+export type ChainProvider = BlockfrostProvider | KoiosProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string }
-  | { kind: "blockfrost-project"; projectId: string };
+  | { kind: "blockfrost-project"; projectId: string }
+  | { kind: "koios"; network: "preprod" | "preview" | "mainnet"; token?: string };
 
 export type PullPayEnv = {
   network: Network;
@@ -42,7 +45,7 @@ export type EnvResult =
 /**
  * Configuration from the wallet's env file (PULLPAY_ENV, default .env.local)
  * and ../.env; the first file to set a key wins and `process.env` wins over
- * both. Needs MNEMONIC, plus a provider key when no devnet is configured.
+ * both. Needs MNEMONIC; provider keys are optional (keyless Koios otherwise).
  */
 export function loadEnv(
   envFiles = [process.env.PULLPAY_ENV ?? ".env.local", "../.env", ".env"],
@@ -66,18 +69,13 @@ export function loadEnv(
   } else {
     const projectId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
+    const koiosToken = (process.env.KOIOS_TOKEN ?? "").trim();
     if (projectId) {
       provider = { kind: "blockfrost-project", projectId };
+    } else if (apiKey) {
+      provider = { kind: "blockfrost", url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey) };
     } else {
-      if (!apiKey) {
-        missing.push(
-          "BLOCKFROST_PROJECT_ID or DEMETER_API_KEY (or start a local devnet: INDEXER_URL)",
-        );
-      }
-      provider = {
-        kind: "blockfrost",
-        url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey),
-      };
+      provider = { kind: "koios", network: network in NETWORK_IDS ? network : "preprod", token: koiosToken || undefined };
     }
   }
 
@@ -103,6 +101,10 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       : new YaciProvider(config.url);
   }
   if (config.kind === "blockfrost-project") return new BlockfrostProvider(config.projectId);
+  if (config.kind === "koios") {
+    const network = config.network === "mainnet" ? "api" : config.network;
+    return config.token ? new KoiosProvider(network, config.token) : new KoiosProvider(network);
+  }
   return new BlockfrostProvider(config.url);
 }
 

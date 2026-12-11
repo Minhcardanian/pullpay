@@ -88,7 +88,7 @@ wallet.
 ### CLI
 
 ```bash
-cp off-chain/.env.example off-chain/.env.local   # MNEMONIC + BLOCKFROST_PROJECT_ID (or run the devnet)
+cp off-chain/.env.example off-chain/.env.local   # MNEMONIC; provider key optional (keyless Koios by default)
 just -f off-chain/Justfile merchant-init "Acme"
 just -f off-chain/Justfile offer pro 5 2592000 604800 12      # 5 ADA / 30 days, 7-day trial, 12 periods
 PULLPAY_ENV=.env.subscriber.local just -f off-chain/Justfile subscribe 20

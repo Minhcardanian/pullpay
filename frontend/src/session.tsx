@@ -7,8 +7,8 @@ import {
   enableWallet,
   explorerTx,
   initPullPay,
-  NETWORK,
   needsProviderKey,
+  NETWORK,
   pullpay,
   resetPullPay,
   saveProviderKey,
@@ -39,10 +39,19 @@ type Session = {
 
 const SessionContext = createContext<Session | null>(null);
 
+/** A readable message from SDK, wallet and provider errors (axios-style bodies, possibly as JSON text). */
 export function errorText(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  const body = e as { data?: { message?: string }; info?: string; message?: string };
-  return body?.data?.message ?? body?.info ?? body?.message ?? JSON.stringify(e);
+  let value: unknown = e instanceof Error ? e.message : e;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return value as string;
+    }
+  }
+  const body = value as { data?: { message?: string } | string; info?: string; message?: string };
+  const data = typeof body?.data === "object" ? body.data?.message : body?.data;
+  return data ?? body?.info ?? body?.message ?? JSON.stringify(value);
 }
 
 let toastId = 0;
@@ -50,14 +59,15 @@ let toastId = 0;
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
-  const [needsKey, setNeedsKey] = useState(needsProviderKey());
+  const [providerRevision, setProviderRevision] = useState(0);
+  const needsKey = needsProviderKey();
   const [account, setAccount] = useState<Account | null>(null);
   const [connectOpen, openConnect] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (needsKey) return;
+    if (needsProviderKey()) return;
     initPullPay()
       .then(async (c) => {
         await chainTime(c.provider);
@@ -68,14 +78,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         resetPullPay();
         setChainError(`Cannot reach ${NETWORK}: ${errorText(e)}`);
       });
-  }, [needsKey]);
+  }, [providerRevision]);
 
   const setKey = useCallback((key: ProviderKey | null) => {
     saveProviderKey(key);
     resetPullPay();
     setReady(false);
     setChainError(null);
-    setNeedsKey(key === null);
+    setAccount(null);
+    setProviderRevision((r) => r + 1);
   }, []);
 
   const connect = useCallback(async (id: string, name: string) => {

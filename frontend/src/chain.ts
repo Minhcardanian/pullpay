@@ -17,10 +17,11 @@ const DEVNET_ADMIN_URL = (import.meta.env.VITE_YACI_ADMIN_URL as string | undefi
 export const IS_DEVNET = Boolean(DEVNET_URL);
 export const NETWORK = IS_DEVNET ? "devnet" : import.meta.env.VITE_CARDANO_NETWORK || "preprod";
 
+/** Koios's public API sends no CORS headers, so browsers need a Blockfrost-compatible key. */
 export type ProviderKey = { kind: "blockfrost" | "demeter"; key: string };
 const PROVIDER_KEY = "pullpay.provider";
 
-/** The provider key: from the build's env, else the one this browser saved. */
+/** The chain API key: the build's, else the one this browser saved. */
 export function providerKey(): ProviderKey | null {
   if (import.meta.env.VITE_BLOCKFROST_PROJECT_ID) return { kind: "blockfrost", key: import.meta.env.VITE_BLOCKFROST_PROJECT_ID };
   if (import.meta.env.VITE_DEMETER_API_KEY) return { kind: "demeter", key: import.meta.env.VITE_DEMETER_API_KEY };
@@ -35,6 +36,11 @@ export function saveProviderKey(key: ProviderKey | null): void {
 
 export function needsProviderKey(): boolean {
   return !IS_DEVNET && providerKey() === null;
+}
+
+export function providerLabel(): string {
+  if (IS_DEVNET) return "Yaci devnet";
+  return providerKey()?.kind === "demeter" ? "Demeter" : "Blockfrost";
 }
 
 let client: PullPay | null = null;

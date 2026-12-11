@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 
-import { installedWallets, IS_DEVNET, NETWORK, type ProviderKey } from "./chain";
+import { installedWallets, IS_DEVNET, NETWORK, type ProviderKey, providerKey } from "./chain";
 import { short } from "./format";
 import { errorText, explorerTx, useSession } from "./session";
 
@@ -105,15 +105,15 @@ export function ConnectModal() {
   );
 }
 
-export function ProviderKeyCard() {
-  const { setKey, chainError } = useSession();
-  const [kind, setKind] = useState<ProviderKey["kind"]>("blockfrost");
-  const [key, setKeyText] = useState("");
+export function ProviderForm({ onDone }: { onDone?: () => void }) {
+  const { setKey } = useSession();
+  const current = providerKey();
+  const [kind, setKind] = useState<ProviderKey["kind"]>(current?.kind ?? "blockfrost");
+  const [key, setKeyText] = useState(current?.key ?? "");
   return (
-    <div className="card narrow center-card">
-      <h2>Connect to {NETWORK}</h2>
-      <p className="muted">
-        pullpay reads the chain through a Blockfrost-compatible API. Paste a free key from{" "}
+    <div>
+      <p className="muted small">
+        pullpay reads {NETWORK} through a Blockfrost-compatible API. Paste a free key from{" "}
         <a href="https://blockfrost.io" target="_blank" rel="noreferrer">Blockfrost</a> or{" "}
         <a href="https://demeter.run" target="_blank" rel="noreferrer">Demeter</a>. It stays in this browser.
       </p>
@@ -128,28 +128,39 @@ export function ProviderKeyCard() {
         <label htmlFor="provider-key">Key</label>
         <input id="provider-key" value={key} placeholder={kind === "blockfrost" ? `${NETWORK}…` : "dmtr_…"} onChange={(e) => setKeyText(e.target.value.trim())} />
       </div>
-      {chainError && <p className="error small">{chainError}</p>}
-      <button className="btn primary block" disabled={!key} onClick={() => setKey({ kind, key })}>
-        Save and connect
-      </button>
+      <div className="row-actions">
+        <button
+          className="btn primary"
+          disabled={!key}
+          onClick={() => {
+            setKey({ kind, key });
+            onDone?.();
+          }}
+        >
+          Save and reconnect
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Shows the provider form, a chain error, or a loader until the chain is ready. */
+/** Shows a chain error (with provider settings) or a loader until the chain is ready. */
 export function ChainGate({ children }: { children: ReactNode }) {
-  const { needsKey, ready, chainError, setKey } = useSession();
-  if (needsKey) return <ProviderKeyCard />;
+  const { ready, chainError, needsKey } = useSession();
+  if (needsKey) {
+    return (
+      <div className="card narrow center-card">
+        <h2>Connect to {NETWORK}</h2>
+        <ProviderForm />
+      </div>
+    );
+  }
   if (chainError) {
     return (
       <div className="card narrow center-card">
         <h2>Can't reach {NETWORK}</h2>
         <p className="error small">{chainError}</p>
-        {!IS_DEVNET && (
-          <button className="btn ghost" onClick={() => setKey(null)}>
-            Change provider key
-          </button>
-        )}
+        {!IS_DEVNET && <ProviderForm />}
       </div>
     );
   }

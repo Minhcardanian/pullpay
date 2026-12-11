@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { chargeStatus, makeOffer, type MerchantProfile, merchantSettingsPolicy, type SubscriptionState } from "pullpay-off-chain";
 
-import { IS_DEVNET, pullpay, saveMerchant, savedMerchant, savedPlans, savePlan, type SavedPlan } from "../chain";
+import { IS_DEVNET, providerLabel, pullpay, saveMerchant, savedMerchant, savedPlans, savePlan, type SavedPlan } from "../chain";
 import { ada, duration, short, toLovelace } from "../format";
 import { href, type Route } from "../router";
 import { errorText, useSession } from "../session";
 import { periodsCovered, periodsLeft, statusOf, useSubscriptions } from "../subs";
-import { ChainGate, CopyButton, Pill, WalletGate } from "../ui";
+import { ChainGate, CopyButton, Pill, ProviderForm, WalletGate } from "../ui";
 
 type Section = Extract<Route, { page: "merchant" }>["section"];
 
@@ -318,7 +318,6 @@ function Plans({ profile }: { profile: MerchantProfile }) {
 }
 
 function Settings({ profile, onReset }: { profile: MerchantProfile; onReset: () => void }) {
-  const { setKey } = useSession();
   const json = JSON.stringify(profile, null, 2);
   return (
     <>
@@ -363,11 +362,6 @@ function Settings({ profile, onReset }: { profile: MerchantProfile; onReset: () 
         </dl>
         <div className="row-actions">
           <CopyButton text={json} label="Copy account backup" />
-          {!IS_DEVNET && (
-            <button className="btn ghost small" onClick={() => setKey(null)}>
-              Change provider key
-            </button>
-          )}
           <button
             className="btn danger-ghost small"
             onClick={() => {
@@ -379,6 +373,13 @@ function Settings({ profile, onReset }: { profile: MerchantProfile; onReset: () 
           </button>
         </div>
       </div>
+      {!IS_DEVNET && (
+        <div className="panel">
+          <h3>Data provider</h3>
+          <p className="muted small">Currently {providerLabel()}.</p>
+          <ProviderForm />
+        </div>
+      )}
     </>
   );
 }

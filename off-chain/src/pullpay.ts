@@ -443,6 +443,13 @@ export function chargeStatus(state: SubscriptionState, now: number): ChargeStatu
 
 /** The chain's "now": the latest block's time, in POSIX ms. */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
+  if (fetcher.fetchLatestBlock) {
+    try {
+      return Number((await fetcher.fetchLatestBlock()).time) * 1000;
+    } catch {
+      // fall back to the Blockfrost-style endpoint
+    }
+  }
   const block = await fetcher.get("blocks/latest");
   return Number(block.time) * 1000;
 }
@@ -793,12 +800,18 @@ export class PullPay {
 
   /** Where the wallet NFT sits (its address carries the subscriber's stake key, if any). */
   private async walletAddressOf(subscription: Subscription, unit: string): Promise<string> {
-    try {
-      const holders: { address: string; quantity: string }[] = await this.provider.get(`assets/${unit}/addresses`);
-      const holder = holders.find((h) => BigInt(h.quantity) > 0n);
-      if (holder) return holder.address;
-    } catch {
-      // closed wallets and indexers without the endpoint
+    const lookups = [
+      () => this.provider.fetchAssetAddresses(unit),
+      // Yaci Store serves the Blockfrost path that Mesh's YaciProvider does not use.
+      () => this.provider.get(`assets/${unit}/addresses`) as Promise<{ address: string; quantity: string }[]>,
+    ];
+    for (const lookup of lookups) {
+      try {
+        const holder = (await lookup()).find((h) => BigInt(h.quantity) > 0n);
+        if (holder) return holder.address;
+      } catch {
+        // closed wallet, or a provider without this endpoint
+      }
     }
     return subscriptionWalletAddress(subscription, this.networkId);
   }

@@ -10,7 +10,7 @@ if grep -qE '^INDEXER_URL=.+' ../.env; then
   exit 1
 fi
 for f in .env.local .env.subscriber.local; do
-  grep -qE '^(BLOCKFROST_PROJECT_ID|DEMETER_API_KEY)=.+' "$f" || { echo "$f needs BLOCKFROST_PROJECT_ID or DEMETER_API_KEY" >&2; exit 1; }
+  grep -qE '^MNEMONIC=.+' "$f" || { echo "$f needs MNEMONIC (a funded preprod test wallet)" >&2; exit 1; }
 done
 
 sub() { PULLPAY_ENV=.env.subscriber.local npx tsx src/cli.ts "$@"; }
@@ -18,6 +18,12 @@ hash() { grep -oE '[0-9a-f]{64}' | tail -1; }
 
 npx tsx src/cli.ts status
 sub status
+for who in "" .env.subscriber.local; do
+  if PULLPAY_ENV=${who:-.env.local} npx tsx src/cli.ts status | grep -q '^balance: 0 ADA'; then
+    echo "Fund both wallets from https://docs.cardano.org/cardano-testnets/tools/faucet first." >&2
+    exit 1
+  fi
+done
 
 launch=$(npx tsx src/cli.ts merchant-init "pullpay demo" | tee /dev/stderr | hash)
 npx tsx src/cli.ts offer demo 5 120 60 12 >/dev/null
