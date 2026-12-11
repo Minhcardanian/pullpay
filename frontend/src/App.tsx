@@ -18,14 +18,18 @@ import {
   installedWallets,
   IS_DEVNET,
   NETWORK,
+  needsProviderKey,
   offerFromHash,
-  providerConfigError,
+  type ProviderKey,
   pullpay,
+  resetPullPay,
+  saveProviderKey,
   saveMerchant,
   savedMerchant,
   signSubmitWait,
 } from "./chain";
 import { ada, date, duration, short, toLovelace } from "./format";
+import { WALLET_RESERVE_LOVELACE } from "pullpay-off-chain";
 
 type Tab = "checkout" | "subscriptions" | "merchant";
 type Account = { wallet: TxWallet; keyHash: string; address: string; name: string };
@@ -37,6 +41,13 @@ const INTERVALS = [
   { label: "1 week", ms: 604_800_000 },
   { label: "30 days", ms: 2_592_000_000 },
 ];
+
+/** A readable message from SDK, wallet and provider errors (axios-style bodies included). */
+function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  const body = e as { data?: { message?: string }; info?: string; message?: string };
+  return body?.data?.message ?? body?.info ?? body?.message ?? JSON.stringify(e);
+}
 
 function useTask() {
   const [busy, setBusy] = useState(false);
@@ -52,7 +63,7 @@ function useTask() {
       if (tx) setLastTx(tx);
       setStatus(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setStatus(null);
     } finally {
       setBusy(false);
@@ -136,6 +147,48 @@ function Checkout({ account, offer }: { account: Account | null; offer: Offer | 
   );
 }
 
+function runway(state: SubscriptionState): string {
+  const left = (state.balance - WALLET_RESERVE_LOVELACE) / state.subscription.price;
+  const n = left < 0n ? 0n : left;
+  return `${n} period${n === 1n ? "" : "s"}`;
+}
+
+function ProviderSetup({ onSaved }: { onSaved: () => void }) {
+  const [kind, setKind] = useState<ProviderKey["kind"]>("blockfrost");
+  const [key, setKey] = useState("");
+  return (
+    <section>
+      <h2>Connect to {NETWORK}</h2>
+      <p className="muted">
+        pullpay reads the chain through a Blockfrost-compatible API. Paste a free {NETWORK} key from{" "}
+        <a href="https://blockfrost.io" target="_blank" rel="noreferrer">Blockfrost</a> or{" "}
+        <a href="https://demeter.run" target="_blank" rel="noreferrer">Demeter</a>. It is stored only in this browser.
+      </p>
+      <div className="grid">
+        <label>
+          Provider
+          <select value={kind} onChange={(e) => setKind(e.target.value as ProviderKey["kind"])}>
+            <option value="blockfrost">Blockfrost project id</option>
+            <option value="demeter">Demeter API key</option>
+          </select>
+        </label>
+        <label>
+          Key <input value={key} placeholder={kind === "blockfrost" ? `${NETWORK}…` : "dmtr_…"} onChange={(e) => setKey(e.target.value.trim())} />
+        </label>
+      </div>
+      <button
+        disabled={!key}
+        onClick={() => {
+          saveProviderKey({ kind, key });
+          onSaved();
+        }}
+      >
+        Save and connect
+      </button>
+    </section>
+  );
+}
+
 function SubscriptionRow({
   state,
   now,
@@ -162,6 +215,7 @@ function SubscriptionRow({
         {ada(s.price)} / {duration(s.intervalMs)}
       </td>
       <td>{ada(state.balance)}</td>
+      <td>{state.walletUtxo ? runway(state) : "—"}</td>
       <td>
         <span className={`pill ${status.ok ? "due" : status.reason}`}>{label}</span>
       </td>
@@ -206,6 +260,7 @@ function MySubscriptions({ account }: { account: Account | null }) {
               <th>Plan</th>
               <th>Price</th>
               <th>Balance</th>
+              <th>Covers</th>
               <th>Status</th>
               <th>Mandate</th>
               <th />
@@ -418,6 +473,7 @@ function Merchant({ account }: { account: Account | null }) {
               <th>Plan</th>
               <th>Price</th>
               <th>Balance</th>
+              <th>Covers</th>
               <th>Status</th>
               <th>Mandate</th>
               <th />
@@ -460,15 +516,21 @@ export function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const configError = providerConfigError();
+  const [needsKey, setNeedsKey] = useState(needsProviderKey());
   const wallets = installedWallets();
 
   useEffect(() => {
-    if (configError) return;
+    if (needsKey) return;
     initPullPay()
-      .then(() => setReady(true))
-      .catch((e) => setWalletError(`Cannot reach the chain: ${e instanceof Error ? e.message : e}`));
-  }, [configError]);
+      .then(async (c) => {
+        await chainTime(c.provider);
+        setReady(true);
+      })
+      .catch((e) => {
+        resetPullPay();
+        setWalletError(`Cannot reach ${NETWORK}: ${errorText(e)}`);
+      });
+  }, [needsKey]);
 
   const connect = async (id: string, name: string) => {
     setWalletError(null);
@@ -477,7 +539,7 @@ export function App() {
       const { keyHash, address } = await pullpay().keyHashOf(wallet);
       setAccount({ wallet, keyHash, address, name });
     } catch (e) {
-      setWalletError(e instanceof Error ? e.message : String(e));
+      setWalletError(errorText(e));
     }
   };
 
@@ -489,7 +551,7 @@ export function App() {
         </h1>
         <p className="tagline">Recurring payments on Cardano, without handing over your keys.</p>
         <div className="wallet">
-          {!ready ? (
+          {needsKey ? null : !ready ? (
             <span className="muted">Connecting to {NETWORK}…</span>
           ) : account ? (
             <span>
@@ -514,7 +576,18 @@ export function App() {
           )}
         </div>
         {walletError && <p className="error">{walletError}</p>}
-        {configError && <p className="error">{configError}</p>}
+        {walletError && !needsKey && !IS_DEVNET && (
+          <button
+            className="ghost"
+            onClick={() => {
+              saveProviderKey(null);
+              setWalletError(null);
+              setNeedsKey(true);
+            }}
+          >
+            Change provider key
+          </button>
+        )}
       </header>
       <nav>
         {(["checkout", "subscriptions", "merchant"] as Tab[]).map((t) => (
@@ -523,6 +596,7 @@ export function App() {
           </button>
         ))}
       </nav>
+      {needsKey && <ProviderSetup onSaved={() => setNeedsKey(false)} />}
       {ready && tab === "checkout" && <Checkout account={account} offer={offer} />}
       {ready && tab === "subscriptions" && <MySubscriptions account={account} />}
       {ready && tab === "merchant" && <Merchant account={account} />}

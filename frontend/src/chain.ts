@@ -17,9 +17,24 @@ const DEVNET_ADMIN_URL = (import.meta.env.VITE_YACI_ADMIN_URL as string | undefi
 export const IS_DEVNET = Boolean(DEVNET_URL);
 export const NETWORK = IS_DEVNET ? "devnet" : import.meta.env.VITE_CARDANO_NETWORK || "preprod";
 
-export function providerConfigError(): string | null {
-  if (IS_DEVNET || import.meta.env.VITE_BLOCKFROST_PROJECT_ID || import.meta.env.VITE_DEMETER_API_KEY) return null;
-  return "Set VITE_BLOCKFROST_PROJECT_ID or VITE_DEMETER_API_KEY in frontend/.env.local (see .env.example).";
+export type ProviderKey = { kind: "blockfrost" | "demeter"; key: string };
+const PROVIDER_KEY = "pullpay.provider";
+
+/** The provider key: from the build's env, else the one this browser saved. */
+export function providerKey(): ProviderKey | null {
+  if (import.meta.env.VITE_BLOCKFROST_PROJECT_ID) return { kind: "blockfrost", key: import.meta.env.VITE_BLOCKFROST_PROJECT_ID };
+  if (import.meta.env.VITE_DEMETER_API_KEY) return { kind: "demeter", key: import.meta.env.VITE_DEMETER_API_KEY };
+  const saved = localStorage.getItem(PROVIDER_KEY);
+  return saved ? (JSON.parse(saved) as ProviderKey) : null;
+}
+
+export function saveProviderKey(key: ProviderKey | null): void {
+  if (key) localStorage.setItem(PROVIDER_KEY, JSON.stringify(key));
+  else localStorage.removeItem(PROVIDER_KEY);
+}
+
+export function needsProviderKey(): boolean {
+  return !IS_DEVNET && providerKey() === null;
 }
 
 let client: PullPay | null = null;
@@ -31,14 +46,20 @@ export async function initPullPay(): Promise<PullPay> {
     const provider = new YaciProvider(DEVNET_URL, DEVNET_ADMIN_URL);
     client = new PullPay({ provider, network: await devnetNetwork(provider), networkId: 0 });
   } else {
-    const projectId = import.meta.env.VITE_BLOCKFROST_PROJECT_ID as string | undefined;
-    const key = import.meta.env.VITE_DEMETER_API_KEY as string;
-    const provider = projectId
-      ? new BlockfrostProvider(projectId)
-      : new BlockfrostProvider(`https://${key}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`);
+    const pk = providerKey();
+    if (!pk) throw new Error("No provider key");
+    const provider =
+      pk.kind === "blockfrost"
+        ? new BlockfrostProvider(pk.key)
+        : new BlockfrostProvider(`https://${pk.key}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`);
     client = new PullPay({ provider, network: NETWORK as "preprod" | "preview", networkId: 0 });
   }
   return client;
+}
+
+/** Forget the client so the next `initPullPay` uses a new provider key. */
+export function resetPullPay(): void {
+  client = null;
 }
 
 export function pullpay(): PullPay {

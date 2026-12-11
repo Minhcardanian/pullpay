@@ -8,6 +8,7 @@ import wasm from "vite-plugin-wasm";
 const offChain = fileURLToPath(new URL("../off-chain", import.meta.url));
 
 export default defineConfig({
+  base: process.env.VITE_BASE ?? "/",
   plugins: [react(), wasm(), nodePolyfills({ include: ["crypto", "stream", "util"], globals: { Buffer: false, global: false, process: false } })],
   resolve: {
     // One copy of Mesh and the library: the one off-chain is pinned and tested with.
